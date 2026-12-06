@@ -48,6 +48,10 @@ bool     ledOn = true;
 int      ledBri = 40;          // %
 int      ledFx = 0;            // 0 statisch, 1 atmen, 2 farbwechsel, 3 regenbogen, 4 umlauf, 5 funkeln, 6 duftfluss
 int      ledSpd = 50;          // Tempo 1..100
+uint32_t ledColor2 = 0x4FA3D9;   // Zweitfarbe (Umlauf-Hintergrund, Scanner, Zwei Farben)
+bool     ledDir = false;         // true = gegen den Uhrzeigersinn
+int      ledStart = 0;           // Startpunkt (LED-Nummer, an der Effekte beginnen)
+bool     ledFade = true;         // sanfte Übergänge
 int      ledN = LED_COUNT;     // tatsächliche Zahl der Halo-LEDs (in der App einstellbar)
 uint32_t ledColor = 0xFFB070;
 bool     ledAuto = true;       // Farbe folgt Duftmischung
@@ -148,7 +152,8 @@ void loadPrefs() {
   logoBri = prefs.getInt("gb", 50);
   touchTh = prefs.getInt("tt", 6);
   ledN = constrain(prefs.getInt("ln", LED_COUNT), 1, 150);
-  ledFx = constrain(prefs.getInt("lx", 0), 0, 6); ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
+  ledFx = constrain(prefs.getInt("lx", 0), 0, 15);
+  ledColor2 = prefs.getUInt("l2", 0x4FA3D9); ledDir = prefs.getBool("ld", false); ledStart = prefs.getInt("lp", 0); ledFade = prefs.getBool("lf", true); ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
   devName = prefs.getString("dn", "Valora");
   room = prefs.getString("rm", "Wohnzimmer");
   hostName = prefs.getString("hn", DEFAULT_HOST);
@@ -193,7 +198,7 @@ void savePrefs() {
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
-  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
   prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
   prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
   prefs.end();
@@ -330,86 +335,111 @@ uint32_t mixColor() {
   if (s <= 0) return 0xFFB070;
   return ((uint32_t)(r / s) << 16) | ((uint32_t)(g / s) << 8) | (uint32_t)(b / s);
 }
-// ---- Licht-Effekte (laufen mit ca. 40 Bildern/s)
-static float sparkle[150];
+// ---- Licht-Effekte -------------------------------------------------------
+// Jede Animation rechnet ein Bild in frame[] (Reihenfolge ab Startpunkt, in Laufrichtung),
+// ledUpdate() blendet sanft dorthin über und zeigt es an (ca. 50 Bilder/s).
+const char *FX_NAMES[] = {"Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze",
+                          "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben"};
+const int FX_COUNT = 16;
+static float fxBuf[150];
+static uint32_t fxCol[150], frame[150], shown[150];
+String fxList() { String o = "["; for (int i = 0; i < FX_COUNT; i++) { if (i) o += ","; o += "\"" + String(FX_NAMES[i]) + "\""; } return o + "]"; }
 uint32_t scaleCol(uint32_t c, float f) {
   f = constrain(f, 0.0f, 1.0f);
-  return strip.Color((uint8_t)(((c >> 16) & 255) * f), (uint8_t)(((c >> 8) & 255) * f), (uint8_t)((c & 255) * f));
+  return ((uint32_t)(((c >> 16) & 255) * f) << 16) | ((uint32_t)(((c >> 8) & 255) * f) << 8) | (uint32_t)((c & 255) * f);
 }
 uint32_t lerpCol(uint32_t a, uint32_t b, float t) {
+  t = constrain(t, 0.0f, 1.0f);
   int r = ((a >> 16) & 255) + (int)((((int)((b >> 16) & 255)) - (int)((a >> 16) & 255)) * t);
   int g = ((a >> 8) & 255) + (int)((((int)((b >> 8) & 255)) - (int)((a >> 8) & 255)) * t);
   int bl = (a & 255) + (int)((((int)(b & 255)) - (int)(a & 255)) * t);
   return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
 }
-void ledEffect(uint32_t c, uint8_t b8, uint32_t now) {
-  static uint32_t last = 0;
-  if (now - last < 25) return;
-  last = now;
-  if (c == 0) c = 0xFFB070;
-  float t = now / 1000.0f * (0.15f + ledSpd / 30.0f);          // Tempo
-  int n = ledN;
-  strip.setBrightness(b8);
+uint32_t hsvCol(float hue01, float sat, float val) {
+  uint32_t c = strip.ColorHSV((uint16_t)(fmodf(hue01 + 10.0f, 1.0f) * 65535.0f), (uint8_t)(sat * 255), (uint8_t)(val * 255));
+  return strip.gamma32(c);
+}
+uint32_t palette(const uint32_t *pal, int k, float p) {   // zyklischer Farbverlauf, p 0..1
+  p = fmodf(p + 10.0f, 1.0f) * k; int a = (int)p; float f = p - a; f = f * f * (3 - 2 * f);
+  return lerpCol(pal[a % k], pal[(a + 1) % k], f);
+}
+void fxRender(uint32_t c, uint32_t c2, uint32_t now, int n) {
+  float t = now / 1000.0f * (0.15f + ledSpd / 30.0f);
+  const float TAU = 6.2831853f;
   switch (ledFx) {
-    case 1: {                                                   // Atmen
-      float f = 0.15f + 0.85f * (0.5f + 0.5f * sinf(t * 1.6f));
-      strip.fill(scaleCol(c, f * f));
-    } break;
-    case 2:                                                     // Farbwechsel: alle gleich, Farbe wandert
-      strip.fill(strip.gamma32(strip.ColorHSV((uint16_t)(t * 3000.0f))));
-      break;
-    case 3:                                                     // Regenbogen, läuft um
-      strip.rainbow((uint16_t)(t * 6000.0f), 1, 255, 255, true);
-      break;
-    case 4: {                                                   // Umlauf: Komet mit Schweif
-      float head = fmodf(t * n / 4.0f, (float)n);
-      for (int i = 0; i < n; i++) {
-        float d = fmodf(head - i + n, (float)n);
-        float f = d < 10 ? powf(1.0f - d / 10.0f, 2.0f) : 0.0f;
-        strip.setPixelColor(i, scaleCol(c, 0.06f + 0.94f * f));
-      }
-    } break;
-    case 5: {                                                   // Funkeln
-      for (int i = 0; i < n && i < 150; i++) {
-        sparkle[i] *= 0.90f;
-        if (random(1000) < 3 + ledSpd / 8) sparkle[i] = 1.0f;
-        uint32_t base = scaleCol(c, 0.18f);
-        strip.setPixelColor(i, lerpCol(base, 0xFFFFFF, sparkle[i] * 0.85f));
-      }
-    } break;
-    case 6: {                                                   // Duftfluss: Farben der aktiven Düfte fließen ums Halo
-      uint32_t cols[4]; int k = 0;
+    case 1: { float f = 0.15f + 0.85f * (0.5f + 0.5f * sinf(t * 1.6f)); for (int i = 0; i < n; i++) frame[i] = scaleCol(c, f * f); } break;
+    case 2: { uint32_t h = hsvCol(t * 0.05f, 1.0f, 1.0f); for (int i = 0; i < n; i++) frame[i] = h; } break;
+    case 3: for (int i = 0; i < n; i++) frame[i] = hsvCol((float)i / n + t * 0.1f, 1.0f, 1.0f); break;
+    case 4: { float head = fmodf(t * n / 4.0f, (float)n);
+      for (int i = 0; i < n; i++) { float d = fmodf(head - i + n, (float)n); float f = d < 10 ? powf(1.0f - d / 10.0f, 2.0f) : 0.0f;
+        frame[i] = lerpCol(scaleCol(c2, 0.10f), c, f); } } break;
+    case 5: for (int i = 0; i < n; i++) { fxBuf[i] *= 0.90f; if (random(1000) < 3 + ledSpd / 8) fxBuf[i] = 1.0f;
+        frame[i] = lerpCol(scaleCol(c, 0.18f), 0xFFFFFF, fxBuf[i] * 0.85f); } break;
+    case 6: { uint32_t cols[4]; int k = 0;
       for (int j = 0; j < 4; j++) if (ch[j].mix > 0.01f) cols[k++] = ch[j].color;
       if (k == 0) { cols[0] = c; k = 1; }
       if (k == 1) { cols[1] = scaleCol(cols[0], 0.35f); k = 2; }
-      for (int i = 0; i < n; i++) {
-        float p = fmodf((float)i / n + t * 0.05f, 1.0f) * k;
-        int a = (int)p; float fr = p - a; fr = fr * fr * (3 - 2 * fr);
-        strip.setPixelColor(i, lerpCol(cols[a % k], cols[(a + 1) % k], fr));
-      }
-    } break;
+      for (int i = 0; i < n; i++) frame[i] = palette(cols, k, (float)i / n + t * 0.05f); } break;
+    case 7: for (int i = 0; i < n; i++) {                                     // Kerze: warmes, unruhiges Flackern
+        float target = 0.55f + random(0, 46) / 100.0f; if (random(100) < 4) target = 0.25f;
+        fxBuf[i] = fxBuf[i] * 0.80f + target * 0.20f;
+        frame[i] = scaleCol(lerpCol(0xFF4A00, 0xFFA040, fxBuf[i]), fxBuf[i]); } break;
+    case 8: for (int i = 0; i < n; i++) {                                     // Meereswellen
+        float x = (float)i / n * TAU;
+        float w = 0.5f + 0.3f * sinf(x * 2 + t * 1.3f) + 0.2f * sinf(x * 5 - t * 2.1f);
+        uint32_t col = lerpCol(0x002850, 0x10B4C8, w);
+        if (w > 0.88f) col = lerpCol(col, 0xD8F4FF, (w - 0.88f) * 6.0f);
+        frame[i] = col; } break;
+    case 9: for (int i = 0; i < n; i++) {                                     // Polarlicht
+        float x = (float)i / n * TAU;
+        float hue = 0.33f + 0.22f * (0.5f + 0.5f * sinf(x * 1.3f + t * 0.35f));
+        float v = 0.25f + 0.75f * powf(0.5f + 0.5f * sinf(x * 3 + t * 0.9f) * cosf(x * 1.7f - t * 0.5f), 1.5f);
+        frame[i] = hsvCol(hue, 0.9f, v); } break;
+    case 10: { static const uint32_t pal[] = {0x8C0A14, 0xFF5014, 0xFFB450, 0xFF7838, 0x50186E};   // Abendrot
+      for (int i = 0; i < n; i++) frame[i] = palette(pal, 5, (float)i / n * 0.8f + t * 0.015f); } break;
+    case 11: {                                                                // Feuer
+      for (int i = 0; i < n; i++) { fxBuf[i] *= 0.88f; if (random(1000) < 40) fxBuf[i] = max(fxBuf[i], 0.6f + random(0, 40) / 100.0f); }
+      for (int i = 0; i < n; i++) { float h = 0.15f + 0.85f * (fxBuf[i] * 0.6f + 0.2f * (fxBuf[(i + 1) % n] + fxBuf[(i + n - 1) % n]));
+        uint32_t col = h < 0.5f ? lerpCol(0x200000, 0xE02000, h * 2) : lerpCol(0xE02000, 0xFFC040, (h - 0.5f) * 2);
+        frame[i] = col; } } break;
+    case 12: { float pos = (n - 1) * (0.5f - 0.5f * cosf(t * 1.4f));       // Scanner (hin und her)
+      for (int i = 0; i < n; i++) { float d = fabsf(i - pos); float f = d < 5 ? powf(1 - d / 5, 2) : 0; frame[i] = lerpCol(scaleCol(c2, 0.08f), c, f); } } break;
+    case 13: { int off = (int)(t * 6.0f);                                     // Lauflicht
+      for (int i = 0; i < n; i++) frame[i] = ((i + off) % 4 == 0) ? c : (((i + off) % 4 == 1) ? scaleCol(c, 0.35f) : scaleCol(c2, 0.10f)); } break;
+    case 14: for (int i = 0; i < n; i++) {                                    // Konfetti
+        fxBuf[i] *= 0.93f; if (random(1000) < 6 + ledSpd / 6) { fxBuf[i] = 1.0f; fxCol[i] = hsvCol(random(1000) / 1000.0f, 1.0f, 1.0f); }
+        frame[i] = scaleCol(fxCol[i], fxBuf[i]); } break;
+    case 15: for (int i = 0; i < n; i++) frame[i] = lerpCol(c, c2, 0.5f + 0.5f * sinf((float)i / n * TAU + t * 1.2f)); break;
+    default: for (int i = 0; i < n; i++) frame[i] = c; break;
   }
-  strip.show();
 }
+int physIdx(int i, int n) { int k = ledDir ? (n - 1 - i) : i; return (k + ledStart) % n; }
 void ledUpdate() {
-  static uint32_t lastShown = 0xFFFFFFFF;
+  static uint32_t lastFrame = 0, lastShowMs = 0; static bool settled = false; static uint8_t lastB = 255;
   uint32_t now = millis();
   bool flash = now < ledFlashUntil;
+  bool on = (ledOn && power) || flash;                   // Valora aus = Licht aus
   uint32_t c = 0; int bri = 0;
-  if ((ledOn && power) || flash) {                     // Valora aus = Licht aus
-    c = ledAuto ? mixColor() : ledColor;
-    bri = flash ? max(ledBri + 35, 60) : ledBri;
-  }
+  if (on) { c = ledAuto ? mixColor() : ledColor; bri = flash ? max(ledBri + 35, 60) : ledBri; }
+  if (c == 0 && on) c = 0xFFB070;
   uint8_t b8 = (uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI);
-  if (ledFx && ledOn && power && !flash) { ledEffect(c, b8, now); return; }
-  uint32_t key = (c << 8) ^ b8;
-  static uint32_t lastShowMs = 0;
-  if (!ledDirty && key == lastShown && !flash && now - lastShowMs < 1000) return;   // jede Sekunde auffrischen (robust bei Wacklern)
-  lastShowMs = now;
+  bool anim = on && ledFx && !flash;
+  if (!anim && settled && !ledDirty && b8 == lastB && now - lastShowMs < 1000) return;   // ruhig: nur jede Sekunde auffrischen
+  if (now - lastFrame < 20) return;
+  lastFrame = now;
+  int n = min(ledN, 150);
+  if (anim) fxRender(c, ledColor2, now, n); else for (int i = 0; i < n; i++) frame[i] = c;
+  bool conv = true;
+  for (int i = 0; i < n; i++) {
+    uint32_t tgt = frame[i];
+    if (ledFade && !anim) { uint32_t nv = lerpCol(shown[i], tgt, 0.18f); if (nv == shown[i]) nv = tgt; shown[i] = nv; }
+    else shown[i] = tgt;
+    if (shown[i] != tgt) conv = false;
+    strip.setPixelColor(physIdx(i, n), shown[i]);
+  }
   strip.setBrightness(b8);
-  strip.fill(strip.Color((c >> 16) & 255, (c >> 8) & 255, c & 255));
   strip.show();
-  lastShown = key; ledDirty = flash;
+  lastShowMs = now; lastB = b8; settled = conv && !anim; ledDirty = flash;
 }
 void logoUpdate() {
   static int lastKey = -1;
@@ -518,7 +548,12 @@ bool applySetting(const String &k, const String &v) {
   if (k == "boost") { int m = v.toInt(); if (m > 0) { if (boostSaved < 0) boostSaved = intensity; intensity = 100; boostUntil = millis() + (uint32_t)m * 60000UL; setPower(true); } else if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } markDirty(); return true; }
   if (k == "name") { devName = clean(v); markDirty(); mqttDiscoveryDirty = true; return true; }
   if (k == "room") { room = clean(v); markDirty(); return true; }
-  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, 6); markDirty(); return true; }
+  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, 15); markDirty(); return true; }
+  if (k == "ledfxname") { for (int i = 0; i < FX_COUNT; i++) if (v == FX_NAMES[i]) { ledFx = i; ledOn = true; markDirty(); return true; } return false; }
+  if (k == "ledc2") { ledColor2 = parseHex(v); markDirty(); return true; }
+  if (k == "leddir") { ledDir = v == "1"; markDirty(); return true; }
+  if (k == "ledstart") { ledStart = constrain(v.toInt(), 0, 149); markDirty(); return true; }
+  if (k == "ledfade") { ledFade = v == "1"; markDirty(); return true; }
   if (k == "ledspd") { ledSpd = constrain(v.toInt(), 1, 100); markDirty(); return true; }
   if (k == "ledn") { int n = constrain(v.toInt(), 1, 150); if (n != ledN) { strip.updateLength(150); strip.clear(); strip.show(); strip.updateLength(n); ledN = n; } markDirty(); return true; }
   if (k == "touchth") { touchTh = constrain(v.toInt(), 1, 50); markDirty(); return true; }
@@ -534,7 +569,7 @@ String stateJson() {
   j += ",\"mix\":["; for (int i = 0; i < 4; i++) { if (i) j += ","; j += String(ch[i].mix, 1); } j += "]";
   j += ",\"scene\":" + String(activeScene) + ",\"cycle\":" + String(cycleSec) + ",\"maxduty\":" + String(maxDutyPct);
   j += ",\"quiet\":" + String(quiet ? "true" : "false") + ",\"fan\":" + String(fanSpeed);
-  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + "}";
+  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + ",\"c2\":\"" + hex6(ledColor2) + "\",\"dir\":" + String(ledDir ? 1 : 0) + ",\"start\":" + String(ledStart) + ",\"fade\":" + String(ledFade ? "true" : "false") + "}";
   j += ",\"logo\":{\"on\":" + String(logoOn ? "true" : "false") + ",\"bri\":" + String(logoBri) + "}";
   j += ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - now) / 1000) : 0);
   j += ",\"boost\":" + String(boostUntil && boostSaved >= 0 ? (int)((boostUntil - now) / 1000) : 0);
@@ -686,7 +721,7 @@ void publishDiscovery() {
   if (n == 0) ops += "\"-\"";
   ops += "]";
   pubCfg("select", "scene", "\"name\":\"Szene\",\"ic\":\"mdi:palette\"," + st + ",\"val_tpl\":\"{{ value_json.scene_name }}\",\"cmd_t\":\"" + t + "/set/scene_name\",\"ops\":" + ops);
-  pubCfg("light", "led", "\"name\":\"Ambient-Licht\"," + st + ",\"stat_val_tpl\":\"{{ value_json.led }}\",\"cmd_t\":\"" + t + "/set/led\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/ledbri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.ledbri }}\",\"bri_scl\":100,\"rgb_cmd_t\":\"" + t + "/set/ledrgb\",\"rgb_stat_t\":\"" + t + "/state\",\"rgb_val_tpl\":\"{{ value_json.ledrgb }}\"");
+  pubCfg("light", "led", "\"name\":\"Ambient-Licht\"," + st + ",\"stat_val_tpl\":\"{{ value_json.led }}\",\"cmd_t\":\"" + t + "/set/led\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/ledbri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.ledbri }}\",\"bri_scl\":100,\"rgb_cmd_t\":\"" + t + "/set/ledrgb\",\"rgb_stat_t\":\"" + t + "/state\",\"rgb_val_tpl\":\"{{ value_json.ledrgb }}\",\"fx_cmd_t\":\"" + t + "/set/ledfxname\",\"fx_stat_t\":\"" + t + "/state\",\"fx_val_tpl\":\"{{ value_json.ledfxname }}\",\"fx_list\":" + fxList());
   pubCfg("light", "logo", "\"name\":\"Logo\",\"ic\":\"mdi:alpha-v-box-outline\"," + st + ",\"stat_val_tpl\":\"{{ value_json.logo }}\",\"cmd_t\":\"" + t + "/set/logo\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/logobri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.logobri }}\",\"bri_scl\":100");
   pubCfg("button", "boost", "\"name\":\"Boost 10 min\",\"ic\":\"mdi:rocket-launch-outline\",\"cmd_t\":\"" + t + "/set/boost\",\"pl_prs\":\"10\"");
   mqttDiscoveryDirty = false;
@@ -696,6 +731,7 @@ void publishState() {
   String j = "{\"power\":\"" + String(power ? "ON" : "OFF") + "\",\"intensity\":" + String(intensity) + ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - millis()) / 60000) : 0);
   for (int i = 0; i < 4; i++) j += ",\"m" + String(i + 1) + "\":" + String((int)roundf(ch[i].mix)) + ",\"l" + String(i + 1) + "\":" + String(levelPct(i), 0);
   j += ",\"scene_name\":\"" + jsonEsc(sn) + "\",\"led\":\"" + String(ledOn ? "ON" : "OFF") + "\",\"ledbri\":" + String(ledBri);
+  j += ",\"ledfxname\":\"" + String(FX_NAMES[ledFx]) + "\"";
   j += ",\"ledrgb\":\"" + String((ledColor >> 16) & 255) + "," + String((ledColor >> 8) & 255) + "," + String(ledColor & 255) + "\"";
   j += ",\"logo\":\"" + String(logoOn ? "ON" : "OFF") + "\",\"logobri\":" + String(logoBri) + "}";
   mqtt.publish((baseT() + "/state").c_str(), j.c_str(), true);

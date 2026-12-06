@@ -195,6 +195,51 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
 .cart.none .tube{background:transparent;box-shadow:0 0 0 1.5px var(--tx3) inset}
 .cart.none .tube span{color:var(--tx3);font-size:22px}
 .lhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.lTop{display:flex;align-items:center;gap:14px;margin-bottom:14px}
+.seg{display:flex;background:var(--card2);border-radius:13px;padding:3px;gap:2px}
+.seg button{flex:1;padding:9px 6px;border-radius:10px;color:var(--tx2);font-size:14px;transition:background .2s,color .2s}
+.seg button.on{background:var(--acc);color:#1a130c;font-weight:600}
+.fxRow{display:flex;gap:6px;overflow-x:auto;margin:14px -16px 2px;padding:4px 14px 8px;scrollbar-width:none;scroll-snap-type:x proximity}
+.fxRow::-webkit-scrollbar{display:none}
+.fxT{flex:none;width:70px;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px;color:var(--tx2);scroll-snap-align:start}
+.fxT.on{color:var(--tx);font-weight:600}
+.rw{width:56px;height:56px;border-radius:50%;padding:4px;box-sizing:border-box;transition:box-shadow .2s}
+.rw.big{width:52px;height:52px;padding:0;flex:none}
+.fxT.on .rw{box-shadow:0 0 0 2px var(--acc)}
+.ring{width:100%;height:100%;border-radius:50%;background:var(--c1);-webkit-mask:radial-gradient(circle,transparent 50%,#000 53%);mask:radial-gradient(circle,transparent 50%,#000 53%)}
+.ring.off{background:var(--card2)!important;animation:none!important;filter:none!important}
+.lnk{display:flex;align-items:center;justify-content:space-between;width:100%;padding:12px 0 0;margin-top:6px;border-top:1px solid var(--line);color:var(--tx2);font-size:14px}
+.lnk svg{width:16px;height:16px;fill:none;stroke:var(--tx3);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@keyframes fxSpin{to{transform:rotate(360deg)}}
+@keyframes fxBreath{0%,100%{opacity:.25}50%{opacity:1}}
+@keyframes fxHue{to{filter:hue-rotate(360deg)}}
+@keyframes fxFlick{0%{opacity:1}20%{opacity:.75}35%{opacity:.95}50%{opacity:.6}70%{opacity:1}85%{opacity:.8}100%{opacity:1}}
+@keyframes fxSwing{0%,100%{transform:rotate(-80deg)}50%{transform:rotate(80deg)}}
+@keyframes fxTw{0%,100%{opacity:1}50%{opacity:.55}}
+.fx1{animation:fxBreath 2.6s ease-in-out infinite}
+.fx2{background:#ff5a5a;animation:fxHue 6s linear infinite}
+.fx3{background:conic-gradient(#f33,#fd3,#3e6,#3df,#36f,#e3f,#f33);animation:fxSpin 5s linear infinite}
+.fx4{background:conic-gradient(var(--c1),var(--c2d) 32%,var(--c2d));animation:fxSpin 2.2s linear infinite}
+.fx5{background:repeating-conic-gradient(var(--c1d) 0 26deg,#fff 26deg 31deg);animation:fxTw .9s steps(2) infinite}
+.fx6{background:conic-gradient(var(--s0),var(--s1),var(--s2),var(--s3),var(--s0));animation:fxSpin 9s linear infinite}
+.fx7{background:conic-gradient(#ff4a00,#ffa040,#ff6a10,#ffb050,#ff5a00,#ffa040,#ff4a00);animation:fxFlick .7s steps(6) infinite}
+.fx8{background:conic-gradient(#002850,#10b4c8,#d8f4ff,#10b4c8,#002850,#10b4c8,#002850);animation:fxSpin 7s linear infinite}
+.fx9{background:conic-gradient(#1fd67a,#12b5a5,#7a3cd6,#1a6a8a,#1fd67a);animation:fxSpin 11s linear infinite}
+.fx10{background:conic-gradient(#8c0a14,#ff5014,#ffb450,#ff7838,#50186e,#8c0a14);animation:fxSpin 16s linear infinite}
+.fx11{background:conic-gradient(#3a0400,#e02000,#ffc040,#e02000,#3a0400,#ff7a20,#3a0400);animation:fxFlick .5s steps(5) infinite}
+.fx12{background:conic-gradient(from -25deg,var(--c1) 0 50deg,var(--c2d) 50deg);animation:fxSwing 2.4s ease-in-out infinite}
+.fx13{background:repeating-conic-gradient(var(--c1) 0 12deg,var(--c2d) 12deg 36deg);animation:fxSpin 4s steps(15) infinite}
+.fx14{background:repeating-conic-gradient(#f43 0 18deg,#111 18deg 36deg,#3cf 36deg 54deg,#111 54deg 72deg,#fd3 72deg 90deg,#111 90deg 108deg,#c4f 108deg 126deg,#111 126deg 144deg);animation:fxHue 2s steps(4) infinite}
+.fx15{background:conic-gradient(var(--c1),var(--c2),var(--c1));animation:fxSpin 6s linear infinite}
+@media (prefers-reduced-motion:reduce){.ring{animation:none!important}}
+.tl .track{position:relative;height:34px;background:var(--card2);border-radius:10px;margin:12px 0 6px;overflow:hidden}
+.tl .bar{position:absolute;top:5px;bottom:5px;border-radius:7px;background:var(--acc);opacity:.9}
+.tl .bar.off{opacity:.25}
+.tl .now{position:absolute;top:0;bottom:0;width:2px;background:#fff;box-shadow:0 0 8px #fff}
+.tl .ax{display:flex;justify-content:space-between;font-size:11px;color:var(--tx3)}
+.dd{display:flex;gap:4px;margin-top:6px}.dd i{font-style:normal;width:22px;height:22px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;background:var(--card2);color:var(--tx3)}.dd i.on{background:rgba(231,194,154,.18);color:var(--acc);font-weight:600}
+.kitF{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none}.kitF::-webkit-scrollbar{display:none}.kitF .chip{flex:none}.chip.on{background:var(--acc);color:#1a130c;font-weight:600}
+#quick{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}#quick .chip{padding:9px 0;text-align:center}
 .ldot{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1.5px var(--tx3)}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px}
 .swb{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.15) inset;position:relative}
@@ -251,7 +296,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
         <button class="chip" data-t="30" onclick="setTimer(30)">30 min</button>
         <button class="chip" data-t="60" onclick="setTimer(60)">1 h</button>
         <button class="chip" data-t="120" onclick="setTimer(120)">2 h</button>
-        <button class="chip" id="boostChip" onclick="toggleBoost()">⚡ Boost</button>
+        <button class="chip" id="boostChip" onclick="toggleBoost()">Boost</button>
       </div>
       <div class="small muted" id="timerInfo" style="margin-top:10px;display:none"></div>
     </div>
@@ -262,29 +307,22 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
     <div class="small muted" id="detectInfo" style="margin:8px 4px 0"></div>
     <div class="card" id="updBanner" style="display:none;cursor:pointer" onclick="go('dev');openGrp('grpFw');updInstall()"><b>Update verfügbar</b><div class="small muted">Tippen zum Installieren</div></div>
     <h2>Licht</h2>
-    <div class="card">
-      <div class="lhead"><span class="ldot" id="lightDot"></span><b class="grow">Halo-Ring</b><span class="small muted" id="lightOff"></span></div>
-      <div class="chips" id="lightModes">
-        <button class="chip" data-m="off" onclick="setLight('off')">Aus</button>
-        <button class="chip" data-m="szene" onclick="setLight('szene')">Wie die Szene</button>
-        <button class="chip" data-m="duft" onclick="setLight('duft')">Duftfarben</button>
-        <button class="chip" data-m="farbe" onclick="setLight('farbe')">Eigene Farbe</button>
+    <div class="card lightCard" id="lightCard">
+      <div class="lTop">
+        <div class="rw big"><div class="ring" id="lOrb"></div></div>
+        <div class="grow"><b style="font-size:17px">Halo</b><div class="small muted" id="lState"></div></div>
+        <button class="tog" id="hLed" onclick="toggleLed()"></button>
+      </div>
+      <div class="seg" id="lightModes">
+        <button data-m="szene" onclick="setLight('szene')">Szene</button>
+        <button data-m="duft" onclick="setLight('duft')">Duftfarben</button>
+        <button data-m="farbe" onclick="setLight('farbe')">Eigene Farbe</button>
       </div>
       <div class="swatches" id="swatches"></div>
-      <div class="small muted" style="margin:14px 0 8px">Effekt</div>
-      <div class="chips" id="lightFx">
-        <button class="chip" data-f="0" onclick="setFx(0)">Statisch</button>
-        <button class="chip" data-f="1" onclick="setFx(1)">Atmen</button>
-        <button class="chip" data-f="2" onclick="setFx(2)">Farbwechsel</button>
-        <button class="chip" data-f="3" onclick="setFx(3)">Regenbogen</button>
-        <button class="chip" data-f="4" onclick="setFx(4)">Umlauf</button>
-        <button class="chip" data-f="5" onclick="setFx(5)">Funkeln</button>
-        <button class="chip" data-f="6" onclick="setFx(6)">Duftfluss</button>
-      </div>
-      <div class="sl" id="fxSpdRow" style="margin-top:10px"><input type="range" id="hFxSpd" min="1" max="100" oninput="slv(this,' %');$('hFxSpdV').textContent=this.value+' %'" onchange="api('/api/set',{ledspd:this.value})"><span class="n">Tempo</span><span class="v" id="hFxSpdV"></span></div>
-      <div class="sl" style="margin-top:12px"><input type="range" id="hLedBri" min="1" max="100" oninput="slv(this,' %');$('hLedBriV').textContent=this.value+' %'" onchange="api('/api/set',{ledbri:this.value})"><span class="n">Helligkeit</span><span class="v" id="hLedBriV"></span></div>
-      <div class="field" style="margin-top:8px"><label>VALORA-Schriftzug</label><button class="tog" id="hLogo" onclick="tog(this,'logo')"></button></div>
-      <div class="sl"><input type="range" id="hLogoBri" min="1" max="100" oninput="slv(this,' %');$('hLogoBriV').textContent=this.value+' %'" onchange="api('/api/set',{logobri:this.value})"><span class="n">Schriftzug</span><span class="v" id="hLogoBriV"></span></div>
+      <div class="fxRow" id="fxRow"></div>
+      <div class="sl" style="margin-top:6px"><input type="range" id="hLedBri" min="1" max="100" oninput="slv(this,' %');$('hLedBriV').textContent=this.value+' %'" onchange="api('/api/set',{ledbri:this.value})"><span class="n">Helligkeit</span><span class="v" id="hLedBriV"></span></div>
+      <div class="field" style="margin-top:4px;border-bottom:0"><label>VALORA-Schriftzug</label><button class="tog" id="hLogo" onclick="tog(this,'logo')"></button></div>
+      <button class="lnk" onclick="openLightMore()">Tempo, Richtung &amp; mehr<svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
     </div>
     <div class="small muted" id="nextSched" style="margin:14px 4px 0"></div>
   </section>
@@ -308,6 +346,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
   <section class="view" id="v-scenes">
     <h2 style="margin-top:14px">Deine Reiseziele</h2>
     <div class="small muted" id="sceneCount" style="margin:-4px 4px 10px"></div>
+    <div class="kitF" id="kitF"></div>
     <div class="posts" id="scenes"></div>
     <h2>Eigene Szenen</h2>
     <div class="scenes" id="customScenes"></div>
@@ -543,14 +582,28 @@ function renderMixer() {
   $("legend").innerHTML = chs.map((c, i) => `<div><span style="background:#${c.color}"></span>${esc(c.name)} <b>${Math.round(mix[i] / sum * 100)} %</b></div>`).join("");
 }
 
+function hm(t) { const p = (t || "0:0").split(":"); return (+p[0]) * 60 + (+p[1] || 0); }
 function renderSched(scenes) {
   const arr = parseSched(S.sched);
   $("devTime").textContent = S.time;
-  $("schedList").innerHTML = arr.length ? arr.map((s, i) => {
-    const d = DAYS.filter((x, k) => s.days & (1 << k)).join(" ");
+  const today = (new Date().getDay() + 6) % 7, nowM = /\d/.test(S.time || "") ? hm(S.time) : new Date().getHours() * 60 + new Date().getMinutes();
+  let bars = "", next = null;
+  arr.forEach((s, i) => {
+    if (!(s.days & (1 << today))) return;
+    const a = hm(s.start), e = hm(s.end), segs = e > a ? [[a, e]] : [[a, 1440], [0, e]];
+    segs.forEach(([x, y]) => bars += `<div class="bar${s.on ? "" : " off"}" style="left:${x / 14.4}%;width:${Math.max(.8, (y - x) / 14.4)}%"></div>`);
+    if (s.on && a > nowM && (!next || a < hm(next.start))) next = s;
+  });
+  const nm = next ? (next.scene >= 0 && scenes[next.scene] ? scenes[next.scene].name : "Aktuelle Mischung") : "";
+  const tl = `<div class="card tl"><div class="row sb"><b>Heute · ${DAYS[today]}</b><span class="small muted">${esc(S.time || "")}</span></div>
+    <div class="track">${bars}<div class="now" style="left:${nowM / 14.4}%"></div></div>
+    <div class="ax"><span>0</span><span>6</span><span>12</span><span>18</span><span>24 Uhr</span></div>
+    <div class="small muted" style="margin-top:10px">${next ? `Als Nächstes: <b style="color:var(--tx)">${next.start}</b> · ${esc(nm)}` : "Heute steht nichts mehr an."}</div></div>`;
+  $("schedList").innerHTML = tl + (arr.length ? arr.map((s, i) => {
     const sc = s.scene >= 0 && scenes[s.scene] ? scenes[s.scene].name : "Aktuelle Mischung";
-    return `<div class="card sch"><div class="grow" onclick="editSched(${i})"><div class="t">${s.start} – ${s.end}</div><div class="small muted">${d || "keine Tage"} · ${esc(sc)}${s.intensity ? " · " + s.intensity + " %" : ""}</div></div><button class="tog${s.on ? " on" : ""}" onclick="toggleSched(${i})"></button></div>`;
-  }).join("") : `<div class="card muted small">Noch keine Zeitpläne. Beispiel: Mo–Fr 06:30–08:00 „Morning Breeze“.</div>`;
+    return `<div class="card sch"><div class="grow" onclick="editSched(${i})"><div class="t">${s.start} – ${s.end}</div><div class="small muted">${esc(sc)}${s.intensity ? " · " + s.intensity + " %" : ""}</div>
+      <div class="dd">${DAYS.map((d, k) => `<i class="${s.days & (1 << k) ? "on" : ""}">${d}</i>`).join("")}</div></div><button class="tog${s.on ? " on" : ""}" onclick="toggleSched(${i})"></button></div>`;
+  }).join("") : `<div class="card muted small">Noch keine Zeitpläne. Beispiel: Mo–Fr 06:30–08:00 „Morning Breeze“.</div>`);
 }
 
 function renderDev() {
@@ -782,23 +835,53 @@ function renderHome() {
 
 /* ================= Licht ================= */
 const SWATCH = ["FFB070", "FFE2A8", "FF8A3D", "FF7A9A", "B49CFF", "4FA3D9", "9FE0D8", "7FB069", "FFF4E6"];
+const FX = ["Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze", "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben"];
+const FX_ORDER = [0, 1, 3, 4, 6, 8, 9, 10, 7, 11, 5, 12, 13, 14, 15, 2];
+function dimHex(h, f) { const c = hexToRgb(h); return "#" + c.map(v => Math.round(v * f).toString(16).padStart(2, "0")).join(""); }
 function renderLight(lib) {
-  const L = S.led, mode = !L.on ? "off" : L.auto ? "duft" : (lib && L.color.toUpperCase() === lib.light ? "szene" : "farbe");
-  document.querySelectorAll("#lightModes .chip").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
-  $("lightOff").textContent = S.power ? "" : "aus, solange Valora aus ist";
-  $("lightDot").style.background = L.on && S.power ? "#" + (L.auto ? mixColorHex(S.mix, S.ch) : L.color) : "transparent";
+  const L = S.led, on = L.on && S.power, mode = L.auto ? "duft" : (lib && L.color.toUpperCase() === lib.light ? "szene" : "farbe");
+  const c1 = L.auto ? mixColorHex(S.mix, S.ch) : L.color, c2 = L.c2 || "4FA3D9", fx = L.fx || 0;
+  const card = $("lightCard");
+  card.style.setProperty("--c1", "#" + c1); card.style.setProperty("--c2", "#" + c2);
+  card.style.setProperty("--c1d", dimHex(c1, .35)); card.style.setProperty("--c2d", dimHex(c2, .22));
+  S.ch.forEach((c, i) => card.style.setProperty("--s" + i, "#" + (S.mix[i] > 0 ? c.color : c1)));
+  setTog("hLed", L.on);
+  $("lState").textContent = !S.power ? "aus, solange Valora aus ist" : !L.on ? "aus" : FX[fx] + " · " + L.bri + " %";
+  $("lOrb").className = "ring fx" + fx + (on ? "" : " off");
+  document.querySelectorAll("#lightModes button").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
   const swH = SWATCH.map(c => `<button class="swb${!L.auto && L.color.toUpperCase() === c ? " on" : ""}" style="background:#${c}" onclick="setLight('farbe','${c}')"></button>`).join("") +
     `<button class="swb pick" onclick="openPicker()">+</button>`;
   const sw = $("swatches"); if (sw._h !== swH) { sw.innerHTML = swH; sw._h = swH; }   // nur neu bauen, wenn sich etwas geändert hat (sonst gehen Tipps verloren)
+  sw.style.display = mode === "farbe" ? "flex" : "none";
+  const row = $("fxRow"), fk = fx + "|" + on;
+  if (row._k !== fk) {
+    const keep = row.scrollLeft;
+    row.innerHTML = FX_ORDER.map(i => `<button class="fxT${i === fx ? " on" : ""}" onclick="setFx(${i})"><span class="rw"><span class="ring fx${i}" style="display:block"></span></span>${FX[i]}</button>`).join("");
+    row.scrollLeft = keep; row._k = fk;
+  }
   const b = $("hLedBri"); if (!busy(b)) b.value = L.bri; setP(b); $("hLedBriV").textContent = b.value + " %";
   setTog("hLogo", (S.logo || {}).on);
-  const lb = $("hLogoBri"); if (!busy(lb)) lb.value = (S.logo || {}).bri || 50; setP(lb); $("hLogoBriV").textContent = lb.value + " %";
-  $("swatches").style.display = mode === "farbe" ? "flex" : "none";
-  const fx = L.fx || 0;
-  document.querySelectorAll("#lightFx .chip").forEach(b => b.classList.toggle("on", +b.dataset.f === fx));
-  $("fxSpdRow").style.display = fx ? "" : "none";
-  const fs = $("hFxSpd"); if (!busy(fs)) fs.value = L.spd || 50; setP(fs); $("hFxSpdV").textContent = fs.value + " %";
 }
+function toggleLed() { const on = !(S.led && S.led.on); api("/api/set", { led: on ? 1 : 0 }); if (on && !S.power) toast("Licht geht an, sobald Valora eingeschaltet ist"); }
+function openLightMore() {
+  const L = S.led, n = S.ledn || 48;
+  const c2s = ["4FA3D9", "9FE0D8", "B49CFF", "FF7A9A", "FF8A3D", "FFE2A8", "7FB069", "FFFFFF"];
+  sheet(`<h3>Licht-Einstellungen</h3>
+    <div class="small muted" style="margin:14px 0 6px">Tempo der Effekte</div>
+    <div class="sl"><input type="range" id="lmSpd" min="1" max="100" value="${L.spd || 50}" oninput="slv(this,' %')" onchange="api('/api/set',{ledspd:this.value})"><span class="n">Tempo</span><span class="v">${L.spd || 50} %</span></div>
+    <div class="small muted" style="margin:16px 0 6px">Laufrichtung</div>
+    <div class="seg" id="lmDir"><button class="${L.dir ? "" : "on"}" onclick="lmSet('leddir',0,this)">Rechts herum ↻</button><button class="${L.dir ? "on" : ""}" onclick="lmSet('leddir',1,this)">Links herum ↺</button></div>
+    <div class="small muted" style="margin:16px 0 6px">Zweitfarbe <span style="color:var(--tx3)">· für Umlauf, Scanner, Lauflicht, Zwei Farben</span></div>
+    <div class="swatches" style="display:flex">${c2s.map(c => `<button class="swb${(L.c2 || "").toUpperCase() === c ? " on" : ""}" style="background:#${c}" onclick="api('/api/set',{ledc2:'${c}'});this.parentNode.querySelectorAll('.swb').forEach(x=>x.classList.remove('on'));this.classList.add('on')"></button>`).join("")}</div>
+    <div class="small muted" style="margin:16px 0 6px">Startpunkt am Ring</div>
+    <div class="sl"><input type="range" min="0" max="${n - 1}" value="${Math.min(L.start || 0, n - 1)}" oninput="slv(this,'')" onchange="api('/api/set',{ledstart:this.value})"><span class="n">LED</span><span class="v">${L.start || 0}</span></div>
+    <div class="field" style="margin-top:10px"><label>Sanfte Übergänge</label><button class="tog${L.fade !== false ? " on" : ""}" onclick="tog(this,'ledfade')"></button></div>
+    <div class="small muted" style="margin:16px 0 6px">Helligkeit Schriftzug</div>
+    <div class="sl"><input type="range" min="1" max="100" value="${(S.logo || {}).bri || 50}" oninput="slv(this,' %')" onchange="api('/api/set',{logobri:this.value})"><span class="n">Schriftzug</span><span class="v">${(S.logo || {}).bri || 50} %</span></div>
+    <button class="btn pri" style="margin-top:18px" onclick="closeSheet()">Fertig</button>`);
+  $("sheet").querySelectorAll("input[type=range]").forEach(setP);
+}
+function lmSet(k, v, el) { const p = {}; p[k] = v; api("/api/set", p); el.parentNode.querySelectorAll("button").forEach(b => b.classList.toggle("on", b === el)); }
 let pickT = 0, picking = false;
 function pickCol(v, done) { picking = !done; clearTimeout(pickT); pickT = setTimeout(() => setLight("farbe", v.slice(1)), done ? 0 : 250); }
 function hsv2hex(h, s) { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)].map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase(); }
@@ -901,13 +984,19 @@ async function setSlot(i, k) {
 }
 
 /* ================= Szenen-Seite ================= */
+let sceneKit = "";
+function setKit(k) { sceneKit = k; renderScenesView(); }
 function renderScenesView() {
   const set = installedSet(), lib = activeLib(), cur = parseScenes(S.scenes);
   const ok = LIB.filter(s => sceneOk(s, set)), locked = LIB.filter(s => !sceneOk(s, set));
-  const key = [...set].join() + "|" + (lib ? lib.n : "") + "|" + S.scenes.length;
+  const key = [...set].join() + "|" + (lib ? lib.n : "") + "|" + S.scenes.length + "|" + sceneKit;
   const box = $("scenes"); if (box._k === key) return; box._k = key;
   $("sceneCount").textContent = ok.length + " von " + LIB.length + " Szenen frei";
-  box.innerHTML = ok.map(s => postcard(s, lib && lib.n === s.n, false)).join("");
+  const kitsOk = KITS.filter(k => ok.some(s => sceneOk(s, new Set(k.s))));
+  if (sceneKit && !kitsOk.some(k => k.n === sceneKit)) sceneKit = "";
+  $("kitF").innerHTML = [`<button class="chip${sceneKit ? "" : " on"}" onclick="setKit('')">Alle</button>`].concat(kitsOk.map(k => `<button class="chip${sceneKit === k.n ? " on" : ""}" onclick="setKit('${esc(k.n)}')">${k.n}</button>`)).join("");
+  const kSel = KITS.find(k => k.n === sceneKit), shown = kSel ? ok.filter(s => sceneOk(s, new Set(kSel.s))) : ok;
+  box.innerHTML = shown.map(s => postcard(s, lib && lib.n === s.n, false)).join("");
   const custom = cur.map((s, i) => ({ s, i })).filter(x => !libByName(x.s.name));
   $("customScenes").innerHTML = custom.map(({ s, i }) => `<button class="scene${S.scene === i ? " cur" : ""}" style="background:${gradFor(s.mix, S.ch)}" onclick="applyScene(${i})"><span class="more" onclick="event.stopPropagation();sceneMenu(${i})">⋯</span><b>${esc(s.name)}</b><small>Eigene Mischung</small></button>`).join("") +
     `<button class="scene add" onclick="go('mix')"><b style="font-size:30px;font-weight:300">+</b><small>Im Mixer komponieren</small></button>`;
@@ -1121,7 +1210,7 @@ function switchDev(i) {
 const Demo = (() => {
   const st = {
     fw: "0.3.0-demo", id: "valora_demo", name: "Valora", room: "Wohnzimmer", host: "valora", power: true, intensity: 55, mix: [50, 40, 10, 0], scene: 0,
-    cycle: 30, maxduty: 20, quiet: false, fan: 55, led: { on: true, bri: 40, color: "FFB070", auto: true, fx: 0, spd: 50 }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
+    cycle: 30, maxduty: 20, quiet: false, fan: 55, led: { on: true, bri: 40, color: "FFB070", auto: true, fx: 0, spd: 50, c2: "4FA3D9", dir: 0, start: 0, fade: true }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
     rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "mqtt", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
     ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
     { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
@@ -1151,7 +1240,7 @@ const Demo = (() => {
         else if (k === "scene") { const s = parseScenes(st.scenes)[+v]; if (s) { st.mix = s.mix; st.intensity = s.intensity; st.led.color = s.color; st.led.auto = false; st.scene = +v; } }
         else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
         else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
-        else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
+        else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
         else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
       }
     } else if (path === "/api/scenes") st.scenes = p.data;
