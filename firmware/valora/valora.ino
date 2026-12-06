@@ -396,13 +396,12 @@ void ledUpdate() {
   uint32_t now = millis();
   bool flash = now < ledFlashUntil;
   uint32_t c = 0; int bri = 0;
-  if (ledOn || flash) {
-    c = (ledAuto && power) ? mixColor() : ledColor;
+  if ((ledOn && power) || flash) {                     // Valora aus = Licht aus
+    c = ledAuto ? mixColor() : ledColor;
     bri = flash ? max(ledBri + 35, 60) : ledBri;
-    if (!power && ledAuto && !flash) bri = ledBri / 2;   // gedimmt im Standby
   }
   uint8_t b8 = (uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI);
-  if (ledFx && ledOn && !flash) { ledEffect(c, b8, now); return; }
+  if (ledFx && ledOn && power && !flash) { ledEffect(c, b8, now); return; }
   uint32_t key = (c << 8) ^ b8;
   static uint32_t lastShowMs = 0;
   if (!ledDirty && key == lastShown && !flash && now - lastShowMs < 1000) return;   // jede Sekunde auffrischen (robust bei Wacklern)
@@ -414,7 +413,7 @@ void ledUpdate() {
 }
 void logoUpdate() {
   static int lastKey = -1;
-  int bri = logoOn ? (power ? logoBri : logoBri / 3) : 0;   // im Standby gedimmt
+  int bri = (logoOn && power) ? logoBri : 0;               // Valora aus = Schriftzug aus
   int key = bri;
   static uint32_t lastLogoMs = 0;
   if (key == lastKey && millis() - lastLogoMs < 1000) return;
