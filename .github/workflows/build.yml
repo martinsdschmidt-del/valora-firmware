@@ -1,0 +1,59 @@
+name: Firmware bauen
+
+on:
+  push:
+    branches: [main]
+    paths: ["firmware/**", ".github/workflows/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: arduino/setup-arduino-cli@v2
+
+      - name: ESP32-Paket und Bibliotheken installieren
+        run: |
+          URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index --additional-urls "$URL"
+          arduino-cli core install esp32:esp32@3.3.13 --additional-urls "$URL"
+          arduino-cli lib install "Adafruit NeoPixel@1.15.6" "PubSubClient@2.8.0"
+
+      - name: Kompilieren
+        run: |
+          arduino-cli compile \
+            --fqbn "esp32:esp32:esp32s3:CDCOnBoot=cdc,PartitionScheme=min_spiffs,FlashSize=4M" \
+            --output-dir build firmware/valora
+          ls -la build
+
+      - name: Version lesen
+        id: ver
+        run: |
+          VER=$(grep -oP '#define FW_VERSION\s+"\K[^"]+' firmware/valora/config.h)
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; else echo "exists=0" >> "$GITHUB_OUTPUT"; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Release veröffentlichen (nur bei neuer Version)
+        if: steps.ver.outputs.exists == '0'
+        run: |
+          VER=${{ steps.ver.outputs.version }}
+          cp build/valora.ino.bin firmware.bin
+          NOTES=$(git log -1 --pretty=%s)
+          python3 -c 'import json,sys; json.dump({"version": sys.argv[1], "notes": sys.argv[2]}, open("version.json","w"), ensure_ascii=False)' "$VER" "$NOTES"
+          cat version.json
+          gh release create "v$VER" firmware.bin version.json --title "Valora $VER" --notes "$NOTES" --latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Build als Artefakt aufheben
+        uses: actions/upload-artifact@v4
+        with:
+          name: valora-${{ steps.ver.outputs.version }}
+          path: build/valora.ino.bin

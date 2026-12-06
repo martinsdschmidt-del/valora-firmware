@@ -1,0 +1,1132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Valora">
+<meta name="theme-color" content="#0E0D0C">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Valora</title>
+<style>
+:root{
+  --bg:#0E0D0C; --card:#1A1816; --card2:#23201D; --line:rgba(255,255,255,.07);
+  --tx:#F4EFE9; --tx2:#A79F96; --tx3:#6E675F; --acc:#E7C29A; --acc2:#C9925E; --ok:#7CC69B; --warn:#F0A35E; --bad:#E5736B;
+  --r:20px; --safeT:env(safe-area-inset-top); --safeB:env(safe-area-inset-bottom);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.35 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overscroll-behavior:none}
+body{min-height:100vh;padding-bottom:calc(84px + var(--safeB))}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,select{font:inherit;color:var(--tx)}
+h1{font-size:30px;font-weight:700;letter-spacing:-.02em;margin:0}
+h2{font-size:13px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--tx3);margin:26px 4px 10px}
+.wrap{max-width:560px;margin:0 auto;padding:calc(var(--safeT) + 14px) 18px 24px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:6px}
+.sub{color:var(--tx2);font-size:14px;display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--tx3);display:inline-block}
+.dot.on{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dot.demo{background:var(--warn)}
+.pill{background:var(--card);border-radius:999px;padding:8px 14px;font-size:14px;color:var(--tx2);display:inline-flex;gap:6px;align-items:center}
+.card{background:var(--card);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.row{display:flex;align-items:center;gap:12px}
+.row.sb{justify-content:space-between}
+.grow{flex:1;min-width:0}
+.muted{color:var(--tx2)} .small{font-size:13px}
+.banner{background:rgba(240,163,94,.12);color:var(--warn);border-radius:14px;padding:10px 14px;font-size:13px;margin:8px 0 4px;display:none}
+.view{display:none;animation:fade .25s ease}
+.view.act{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+/* orb */
+.orbBox{display:flex;justify-content:center;margin:18px 0 8px}
+.orb{width:min(72vw,290px);aspect-ratio:1;border-radius:50%;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:filter .4s, transform .2s;filter:saturate(.25) brightness(.55)}
+.orb::before{content:"";position:absolute;inset:-18px;border-radius:50%;background:inherit;filter:blur(36px);opacity:.0;transition:opacity .5s;z-index:-1}
+.orb.on{filter:none}
+.orb.on::before{opacity:.55;animation:breathe 6s ease-in-out infinite}
+.orb:active{transform:scale(.97)}
+@keyframes breathe{0%,100%{transform:scale(.92);opacity:.4}50%{transform:scale(1.06);opacity:.7}}
+.orb .big{font-size:56px;font-weight:200;letter-spacing:-.03em;text-shadow:0 2px 20px rgba(0,0,0,.25)}
+.orb .lab{font-size:15px;font-weight:500;opacity:.9;text-shadow:0 1px 8px rgba(0,0,0,.3)}
+.orb .pw{position:absolute;bottom:18%;font-size:12px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}
+/* slider */
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:36px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:36px;border-radius:12px;background:linear-gradient(90deg,var(--c,var(--acc)) 0 var(--p,50%),var(--card2) var(--p,50%) 100%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:6px;height:22px;margin-top:7px;border-radius:3px;background:rgba(255,255,255,.85);box-shadow:0 0 0 2px rgba(0,0,0,.08)}
+input[type=range]::-moz-range-track{height:36px;border-radius:12px;background:var(--card2)}
+input[type=range]::-moz-range-progress{height:36px;border-radius:12px;background:var(--c,var(--acc))}
+input[type=range]::-moz-range-thumb{width:6px;height:22px;border-radius:3px;background:#fff;border:0}
+input.hue::-webkit-slider-runnable-track{background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}
+input.hue::-moz-range-track{background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)}input.hue::-moz-range-progress{background:transparent}
+input.sat::-webkit-slider-runnable-track{background:linear-gradient(90deg,#fff,var(--hc,#f00))}
+input.sat::-moz-range-track{background:linear-gradient(90deg,#fff,var(--hc,#f00))}input.sat::-moz-range-progress{background:transparent}
+.sl{position:relative}
+.sl .v{position:absolute;right:12px;top:8px;font-size:14px;font-weight:600;pointer-events:none;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.sl .n{position:absolute;left:12px;top:8px;font-size:14px;font-weight:600;pointer-events:none;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+/* chips */
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{background:var(--card2);padding:9px 14px;border-radius:12px;font-size:14px;color:var(--tx2)}
+.chip.on{background:var(--acc);color:#1b140d;font-weight:600}
+/* cartridges */
+.carts{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.cart{background:var(--card);border-radius:18px;padding:12px 8px 10px;text-align:center;position:relative;overflow:hidden}
+.tube{height:86px;width:30px;margin:2px auto 8px;border-radius:10px;background:var(--card2);position:relative;overflow:hidden}
+.tube i{position:absolute;left:0;right:0;bottom:0;border-radius:10px;transition:height .6s}
+.cart .nm{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cart .pc{font-size:12px;color:var(--tx2)}
+.cart.active::after{content:"";position:absolute;top:8px;right:8px;width:7px;height:7px;border-radius:50%;background:var(--acc);animation:blink 1s infinite}
+.cart.low .pc{color:var(--warn)} .cart.empty .pc{color:var(--bad)}
+@keyframes blink{50%{opacity:.2}}
+/* mixer */
+.mixrow{margin-bottom:10px}
+.donutBox{display:flex;align-items:center;gap:18px}
+.legend{display:grid;gap:6px;font-size:14px}
+.legend span{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px}
+/* scenes */
+.scenes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.scene{border-radius:20px;min-height:118px;padding:14px;position:relative;display:flex;flex-direction:column;justify-content:flex-end;text-align:left;overflow:hidden}
+.scene::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 30%,rgba(0,0,0,.45));pointer-events:none}
+.scene b,.scene small{position:relative;z-index:1;text-shadow:0 1px 6px rgba(0,0,0,.35)}
+.scene b{font-size:16px} .scene small{font-size:12px;opacity:.85}
+.scene.cur{box-shadow:0 0 0 2px var(--tx) inset}
+.scene .more{position:absolute;top:6px;right:6px;z-index:2;width:34px;height:34px;border-radius:50%;background:rgba(0,0,0,.25);font-size:18px;line-height:34px}
+.scene.add{background:var(--card);align-items:center;justify-content:center;color:var(--tx2)}
+.scene.add::after{display:none}
+/* buttons / forms */
+.btn{background:var(--card2);border-radius:14px;padding:13px 16px;font-weight:600;font-size:15px;width:100%;text-align:center}
+.btn.pri{background:var(--acc);color:#1b140d}
+.btn.red{color:var(--bad)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:0}
+.field label{color:var(--tx2);font-size:15px;white-space:nowrap}
+.field input[type=text],.field input[type=number],.field input[type=password],.field input[type=time],.field select{background:var(--card2);border:0;border-radius:10px;padding:9px 11px;width:58%;text-align:right;outline:none}
+.field input[type=color]{width:46px;height:32px;border:0;border-radius:8px;background:none;padding:0}
+.tog{width:51px;height:31px;border-radius:16px;background:var(--card2);position:relative;transition:.2s;flex:none}
+.tog::after{content:"";position:absolute;width:27px;height:27px;border-radius:50%;background:#fff;top:2px;left:2px;transition:.2s;box-shadow:0 2px 4px rgba(0,0,0,.3)}
+.tog.on{background:var(--ok)} .tog.on::after{left:22px}
+details.card summary{list-style:none;display:flex;align-items:center;gap:12px;cursor:pointer}
+details.card summary::-webkit-details-marker{display:none}
+details.card[open] summary{margin-bottom:6px}
+.sw{width:14px;height:14px;border-radius:5px;flex:none}
+.days{display:flex;gap:6px}
+.days button{width:36px;height:36px;border-radius:50%;background:var(--card2);font-size:13px;color:var(--tx2)}
+.days button.on{background:var(--acc);color:#1b140d;font-weight:700}
+.sch{display:flex;align-items:center;gap:12px}
+.sch .t{font-size:22px;font-weight:300;letter-spacing:-.01em}
+/* tabbar */
+nav{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + var(--safeB));background:rgba(20,18,17,.82);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-top:1px solid var(--line);display:flex;justify-content:space-around;z-index:20}
+nav button{display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10.5px;color:var(--tx3);padding:4px 8px;min-width:58px}
+nav button svg{width:25px;height:25px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav button.act{color:var(--acc)}
+/* sheet */
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:30;display:none;align-items:flex-end;justify-content:center}
+.mask.show{display:flex}
+.sheet{background:#1C1A18;width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:18px 18px calc(22px + var(--safeB));max-height:88vh;overflow:auto;animation:up .25s ease}
+@keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.sheet h3{margin:0 0 12px;font-size:19px}
+.grab{width:38px;height:5px;border-radius:3px;background:var(--tx3);margin:-6px auto 14px}
+.toast{position:fixed;left:50%;top:calc(var(--safeT) + 12px);transform:translate(-50%,-80px);background:#2A2623;color:var(--tx);padding:10px 16px;border-radius:14px;font-size:14px;z-index:50;transition:transform .3s;box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.toast.show{transform:translate(-50%,0)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:14px}
+.kv div:nth-child(odd){color:var(--tx2)}
+textarea{width:100%;min-height:90px;background:var(--card2);border:0;border-radius:12px;color:var(--tx);padding:10px;font:13px ui-monospace,Menlo,monospace}
+.setup{border:1px solid rgba(231,194,154,.35)}
+/* ===== v0.3: Urlaubs-Look ===== */
+:root{--tint:#E7C29A}
+body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;background:radial-gradient(110% 75% at 50% -5%,var(--tint),transparent 70%);opacity:.32;pointer-events:none;z-index:-1;transition:background 1.2s}
+.art{position:absolute;inset:0;overflow:hidden}
+.art svg{position:absolute;inset:0;width:100%;height:100%}
+.hero{position:relative;border-radius:28px;overflow:hidden;height:min(92vw,380px);margin:14px 0 12px;box-shadow:0 18px 50px -20px rgba(0,0,0,.7)}
+.hero .art{transition:filter .8s}
+.hero.off .art{filter:saturate(.35) brightness(.55)}
+.hero::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.28) 0%,rgba(0,0,0,0) 26%,rgba(0,0,0,0) 48%,rgba(0,0,0,.62) 100%);pointer-events:none}
+.heroTop{position:absolute;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;gap:8px;z-index:2}
+.glass{background:rgba(255,255,255,.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-radius:999px;padding:6px 12px;font-size:13px;font-weight:600;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.25)}
+.heroBot{position:absolute;left:18px;right:16px;bottom:16px;display:flex;align-items:flex-end;gap:12px;z-index:2;color:#fff}
+.heroBot .ttl{font-size:30px;font-weight:700;letter-spacing:-.02em;text-shadow:0 2px 14px rgba(0,0,0,.35)}
+.heroBot .tag{font-size:14px;opacity:.9;margin-top:2px}
+.hmix{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:8px;font-size:12px;opacity:.92}
+.hmix i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;box-shadow:0 0 0 1px rgba(255,255,255,.6)}
+.pwBtn{width:62px;height:62px;border-radius:50%;flex:none;background:rgba(255,255,255,.22);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);display:flex;align-items:center;justify-content:center;transition:.25s;box-shadow:0 0 0 1px rgba(255,255,255,.35) inset}
+.pwBtn svg{width:26px;height:26px;stroke:#fff;fill:none;stroke-width:2.2;stroke-linecap:round}
+.pwBtn.on{background:#fff;box-shadow:0 0 30px rgba(255,255,255,.55)}
+.pwBtn.on svg{stroke:#1b140d}
+.pwBtn:active{transform:scale(.93)}
+.live .wv{animation:wave 10s linear infinite}
+.live .wv2{animation:shim 3s ease-in-out infinite}
+.live .gl{animation:glow 5s ease-in-out infinite}
+.live .tw{animation:twk 3s ease-in-out infinite}
+.live .sm{animation:smoke 4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.live .sw{animation:sway 6s ease-in-out infinite;transform-box:fill-box;transform-origin:50% 100%}
+.live .rp{animation:ripple 4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes wave{to{transform:translateX(200px)}}
+@keyframes shim{50%{opacity:.25}}
+@keyframes glow{50%{opacity:.82}}
+@keyframes twk{50%{opacity:.2}}
+@keyframes smoke{0%{transform:translateY(0) scale(.6);opacity:.45}100%{transform:translateY(-46px) scale(1.8);opacity:0}}
+@keyframes sway{0%,100%{transform:rotate(-2deg)}50%{transform:rotate(2.5deg)}}
+@keyframes ripple{0%{transform:scale(.7);opacity:.6}100%{transform:scale(1.25);opacity:0}}
+@media (prefers-reduced-motion:reduce){.live *{animation:none!important}}
+.minis{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;margin:0 -18px;padding:2px 18px 6px;scrollbar-width:none}
+.minis::-webkit-scrollbar{display:none}
+.mini{flex:none;width:136px;height:158px;border-radius:20px;position:relative;overflow:hidden;scroll-snap-align:start;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;padding:11px;color:#fff}
+.mini::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,rgba(0,0,0,.6))}
+.mini b,.mini small{position:relative;z-index:1;text-shadow:0 1px 6px rgba(0,0,0,.4)}
+.mini b{font-size:14.5px;line-height:1.15} .mini small{font-size:11.5px;opacity:.88;margin-top:2px}
+.mini.cur{box-shadow:0 0 0 2.5px #fff inset}
+.mini.more{background:var(--card);color:var(--tx);justify-content:center;align-items:center;text-align:center}
+.mini.more::after{display:none}
+.cart{display:block;width:100%;color:inherit}
+.tube span{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:17px;filter:drop-shadow(0 1px 3px rgba(0,0,0,.4))}
+.cart.none .tube{background:transparent;box-shadow:0 0 0 1.5px var(--tx3) inset}
+.cart.none .tube span{color:var(--tx3);font-size:22px}
+.lhead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.ldot{width:14px;height:14px;border-radius:50%;box-shadow:0 0 0 1.5px var(--tx3)}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0 4px}
+.swb{width:34px;height:34px;border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.15) inset;position:relative}
+.swb.on{box-shadow:0 0 0 2px var(--bg),0 0 0 4px #fff}
+.swb.pick{background:var(--card2);display:flex;align-items:center;justify-content:center;color:var(--tx2);font-size:20px;overflow:hidden}
+.swb.pick input{position:absolute;inset:0;opacity:0;width:100%;height:100%}
+.posts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.post{position:relative;border-radius:22px;overflow:hidden;aspect-ratio:1/1.12;text-align:left;color:#fff}
+.post .cap{position:absolute;left:0;right:0;bottom:0;padding:30px 12px 11px;background:linear-gradient(180deg,transparent,rgba(0,0,0,.66));display:flex;flex-direction:column}
+.post b{font-size:15.5px} .post small{font-size:11.5px;opacity:.88}
+.post small.mx{margin-top:5px;font-size:11px;opacity:.95}
+.post.cur{box-shadow:0 0 0 3px #fff inset}
+.post.lock .art{filter:grayscale(.85) brightness(.5)}
+.post.lock small.mx{color:#FFD8A8}
+.sug{background:var(--card);border-radius:20px;padding:14px;margin-bottom:10px}
+.e{width:42px;height:42px;border-radius:14px;display:flex;align-items:center;justify-content:center;font-size:22px;flex:none}
+.plus{background:var(--acc);color:#1b140d;font-weight:700;border-radius:999px;padding:5px 11px;font-size:14px}
+.fam{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--tx3);margin:12px 2px 6px}
+.scgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.sc{background:var(--card2);border-radius:16px;padding:10px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.sc b{font-size:13px} .sc small{font-size:11px;color:var(--tx2)}
+.sc.on{box-shadow:0 0 0 2px var(--acc) inset}
+.hint{background:rgba(231,194,154,.08);border:1px solid rgba(231,194,154,.25);border-radius:14px;padding:11px 13px;font-size:13px;color:var(--tx2);margin-top:12px}
+.sheetArt{position:relative;height:170px;border-radius:20px;overflow:hidden}
+.kitE{display:flex;gap:6px;flex:1}.kitE .e{width:36px;height:36px;font-size:19px;border-radius:12px}.sug.mine{box-shadow:0 0 0 1.5px rgba(124,198,155,.5) inset}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="grow">
+      <h1 id="hName">Valora</h1>
+      <div class="sub"><span class="dot" id="conDot"></span><span id="hSub">verbinde …</span></div>
+    </div>
+    <button class="pill" id="devBtn" onclick="openDevices()">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="4"/><circle cx="16" cy="7.5" r="1.4"/><path d="M8 17h8"/></svg>
+      <span id="devCount">1</span>
+    </button>
+  </div>
+  <div class="banner" id="demoBanner">Demo-Modus: Gerät nicht erreichbar. Alle Funktionen werden simuliert. Öffne <b>http://valora.local</b> im selben WLAN.</div>
+
+  <!-- HOME -->
+  <section class="view act" id="v-home">
+    <div class="hero" id="hero">
+      <div id="heroArt"></div>
+      <div class="heroTop"><span class="glass" id="heroPlace"></span><span class="glass" id="heroState"></span></div>
+      <div class="heroBot"><div class="grow"><div class="ttl" id="heroTitle">Valora</div><div class="tag" id="heroTag"></div><div class="hmix" id="heroMix"></div></div>
+        <button class="pwBtn" id="pwBtn" onclick="togglePower()" aria-label="Ein/Aus"><svg viewBox="0 0 24 24"><path d="M12 3v8"/><path d="M6.4 6.6a8 8 0 1 0 11.2 0"/></svg></button></div>
+    </div>
+    <div class="card">
+      <div class="sl"><input type="range" id="intSl" min="0" max="100" step="5" oninput="onIntensity(this)"><span class="n">Intensität</span><span class="v" id="intV">50 %</span></div>
+      <div class="chips" style="margin-top:12px" id="quick">
+        <button class="chip" data-t="15" onclick="setTimer(15)">15 min</button>
+        <button class="chip" data-t="30" onclick="setTimer(30)">30 min</button>
+        <button class="chip" data-t="60" onclick="setTimer(60)">1 h</button>
+        <button class="chip" data-t="120" onclick="setTimer(120)">2 h</button>
+        <button class="chip" id="boostChip" onclick="toggleBoost()">⚡ Boost</button>
+      </div>
+      <div class="small muted" id="timerInfo" style="margin-top:10px;display:none"></div>
+    </div>
+    <h2>Urlaub für die Nase</h2>
+    <div class="minis" id="homeScenes"></div>
+    <h2>Kartuschen</h2>
+    <div class="carts" id="carts"></div>
+    <div class="small muted" id="detectInfo" style="margin:8px 4px 0"></div>
+    <div class="card" id="updBanner" style="display:none;cursor:pointer" onclick="go('dev');updInstall()"><b>Update verfügbar</b><div class="small muted">Tippen zum Installieren</div></div>
+    <h2>Licht</h2>
+    <div class="card">
+      <div class="lhead"><span class="ldot" id="lightDot"></span><b class="grow">Halo-Ring</b></div>
+      <div class="chips" id="lightModes">
+        <button class="chip" data-m="off" onclick="setLight('off')">Aus</button>
+        <button class="chip" data-m="szene" onclick="setLight('szene')">Wie die Szene</button>
+        <button class="chip" data-m="duft" onclick="setLight('duft')">Duftfarben</button>
+        <button class="chip" data-m="farbe" onclick="setLight('farbe')">Eigene Farbe</button>
+      </div>
+      <div class="swatches" id="swatches"></div>
+      <div class="small muted" style="margin:14px 0 8px">Effekt</div>
+      <div class="chips" id="lightFx">
+        <button class="chip" data-f="0" onclick="setFx(0)">Statisch</button>
+        <button class="chip" data-f="1" onclick="setFx(1)">Atmen</button>
+        <button class="chip" data-f="2" onclick="setFx(2)">Farbwechsel</button>
+        <button class="chip" data-f="3" onclick="setFx(3)">Regenbogen</button>
+        <button class="chip" data-f="4" onclick="setFx(4)">Umlauf</button>
+        <button class="chip" data-f="5" onclick="setFx(5)">Funkeln</button>
+        <button class="chip" data-f="6" onclick="setFx(6)">Duftfluss</button>
+      </div>
+      <div class="sl" id="fxSpdRow" style="margin-top:10px"><input type="range" id="hFxSpd" min="1" max="100" oninput="slv(this,' %');$('hFxSpdV').textContent=this.value+' %'" onchange="api('/api/set',{ledspd:this.value})"><span class="n">Tempo</span><span class="v" id="hFxSpdV"></span></div>
+      <div class="sl" style="margin-top:12px"><input type="range" id="hLedBri" min="1" max="100" oninput="slv(this,' %');$('hLedBriV').textContent=this.value+' %'" onchange="api('/api/set',{ledbri:this.value})"><span class="n">Helligkeit</span><span class="v" id="hLedBriV"></span></div>
+      <div class="field" style="margin-top:8px"><label>VALORA-Schriftzug</label><button class="tog" id="hLogo" onclick="tog(this,'logo')"></button></div>
+      <div class="sl"><input type="range" id="hLogoBri" min="1" max="100" oninput="slv(this,' %');$('hLogoBriV').textContent=this.value+' %'" onchange="api('/api/set',{logobri:this.value})"><span class="n">Schriftzug</span><span class="v" id="hLogoBriV"></span></div>
+    </div>
+    <div class="small muted" id="nextSched" style="margin:14px 4px 0"></div>
+  </section>
+
+  <!-- MIXER -->
+  <section class="view" id="v-mix">
+    <h2 style="margin-top:14px">Komposition</h2>
+    <div class="card donutBox">
+      <svg id="donut" width="132" height="132" viewBox="0 0 42 42"></svg>
+      <div class="legend" id="legend"></div>
+    </div>
+    <div class="card" id="mixers"></div>
+    <div class="card">
+      <div class="field"><label>Automatisch auf 100 %</label><button class="tog on" id="autoNorm" onclick="this.classList.toggle('on')"></button></div>
+      <div class="small muted">Die Anteile sind Duftanteile. Die Firmware rechnet sie über Pumpenleistung und Duftstärke jeder Kartusche in Impulszeiten um.</div>
+    </div>
+    <div class="btns"><button class="btn" onclick="evenMix()">Gleichverteilen</button><button class="btn pri" onclick="saveSceneFromMix()">Als Szene sichern</button></div>
+  </section>
+
+  <!-- SCENES -->
+  <section class="view" id="v-scenes">
+    <h2 style="margin-top:14px">Deine Reiseziele</h2>
+    <div class="small muted" id="sceneCount" style="margin:-4px 4px 10px"></div>
+    <div class="posts" id="scenes"></div>
+    <h2>Eigene Szenen</h2>
+    <div class="scenes" id="customScenes"></div>
+    <h2>Duft-Kollektionen</h2>
+    <div class="small muted" style="margin:-4px 4px 10px">Valora hat 4 Plätze. Jede Kollektion sind 4 Düfte, die zusammen eine Urlaubswelt ergeben:</div>
+    <div id="suggest"></div>
+    <h2>Mit anderen Düften</h2>
+    <div class="posts" id="locked"></div>
+    <div class="btns" style="margin-top:14px"><button class="btn" onclick="importRecipe()">Rezept importieren</button><button class="btn" onclick="saveSceneFromMix()">Mischung sichern</button></div>
+  </section>
+
+  <!-- SCHEDULE -->
+  <section class="view" id="v-sched">
+    <h2 style="margin-top:14px">Zeitpläne</h2>
+    <div id="schedList"></div>
+    <button class="btn pri" onclick="editSched(-1)">Zeitplan hinzufügen</button>
+    <div class="small muted" style="margin:12px 4px">Die Uhrzeit kommt per NTP aus dem Internet. Gerätezeit: <span id="devTime">--:--</span></div>
+  </section>
+
+  <!-- DEVICE -->
+  <section class="view" id="v-dev">
+    <div class="card setup" id="setupCard" style="display:none;margin-top:14px">
+      <b>Ersteinrichtung</b><div class="small muted" style="margin:4px 0 8px">Valora ist im Setup-Modus. Trage dein WLAN ein – danach startet das Gerät neu und ist unter http://valora.local erreichbar. Probleme bei der Eingabe? <a href="/wifi" style="color:inherit">Einfache Seite öffnen</a></div>
+    </div>
+    <h2 style="margin-top:14px">Gerät</h2>
+    <div class="card">
+      <div class="field"><label>Name</label><input type="text" id="fName" maxlength="24" onchange="api('/api/set',{name:this.value})"></div>
+      <div class="field"><label>Raum</label><input type="text" id="fRoom" maxlength="24" onchange="api('/api/set',{room:this.value})"></div>
+    </div>
+    <h2>Kartuschen</h2>
+    <div id="chCfg"></div>
+    <button class="btn" onclick="openCalib()">Pumpen kalibrieren (Waage)</button>
+    <h2>Dosierung</h2>
+    <div class="card">
+      <div class="field"><label>Zyklus</label><div class="sl" style="width:60%"><input type="range" min="10" max="120" step="5" id="fCycle" oninput="slv(this,' s')" onchange="api('/api/set',{cycle:this.value})"><span class="v"></span></div></div>
+      <div class="field"><label>Max. Pumpenzeit</label><div class="sl" style="width:60%"><input type="range" min="5" max="50" step="1" id="fDuty" oninput="slv(this,' %')" onchange="api('/api/set',{maxduty:this.value})"><span class="v"></span></div></div>
+      <div class="field"><label>Lüfter</label><div class="sl" style="width:60%"><input type="range" min="20" max="100" step="5" id="fFan" oninput="slv(this,' %')" onchange="api('/api/set',{fan:this.value})"><span class="v"></span></div></div>
+      <div class="field"><label>Leise-Modus</label><button class="tog" id="fQuiet" onclick="tog(this,'quiet')"></button></div>
+    </div>
+    <h2>Licht</h2>
+    <div class="card">
+      <div class="field"><label>LEDs im Halo</label><div class="sl" style="width:60%"><input type="range" min="10" max="120" step="1" id="fLedN" oninput="slv(this,' LEDs')" onchange="api('/api/set',{ledn:this.value})"><span class="v"></span></div></div>
+      <div class="field"><label>Status-LED am Board</label><button class="tog" id="fStatusLed" onclick="tog(this,'statusled')"></button></div>
+      <div class="small muted">Anzahl der LEDs am Halo-Streifen. Firmware-Update: <a href="/update" style="color:inherit">valora.local/update</a></div>
+    </div>
+    <h2>Touch-Tasten</h2>
+    <div class="card">
+      <div class="field"><label>Empfindlichkeit</label><div class="sl" style="width:60%"><input type="range" min="2" max="30" id="fTouch" oninput="slv(this,' %')" onchange="api('/api/set',{touchth:this.value})"><span class="v"></span></div></div>
+      <div class="small muted">Live-Signal [−] [⏻] [+]: <b id="touchLive">–</b> · Auslösen über Schwelle. Kurz: −/Ein-Aus/+ · Lang: Licht / nächste Szene / Boost.</div>
+    </div>
+    <h2>Home Assistant (MQTT)</h2>
+    <div class="card">
+      <div class="field"><label>Aktiv</label><button class="tog" id="mEn" onclick="this.classList.toggle('on')"></button></div>
+      <div class="field"><label>Broker</label><input type="text" id="mHost" placeholder="192.168.1.10"></div>
+      <div class="field"><label>Port</label><input type="number" id="mPort" value="1883"></div>
+      <div class="field"><label>Benutzer</label><input type="text" id="mUser" autocapitalize="off"></div>
+      <div class="field"><label>Passwort</label><input type="password" id="mPass" placeholder="unverändert"></div>
+      <div class="small muted" style="margin:8px 0">Status: <span id="mStat">–</span>. Geräte erscheinen automatisch unter Einstellungen → Geräte → MQTT.</div>
+      <button class="btn" onclick="saveMqtt()">Speichern &amp; neu starten</button>
+    </div>
+    <h2>WLAN</h2>
+    <div class="card" id="wifiCard">
+      <div class="field"><label>Netzwerk (SSID)</label><input type="text" id="wSsid" autocapitalize="off"></div>
+      <div class="field"><label>Passwort</label><input type="password" id="wPass"></div>
+      <div class="field"><label>Hostname</label><input type="text" id="wHost" autocapitalize="off" placeholder="valora"></div>
+      <button class="btn" onclick="saveWifi()" style="margin-top:8px">Speichern &amp; neu starten</button>
+    </div>
+    <h2>Firmware</h2>
+    <div class="card">
+      <div class="field"><label>Installiert</label><b id="fwCur">–</b></div>
+      <div class="small muted" id="fwStat" style="margin:4px 0 10px"></div>
+      <div id="fwNotes" class="small" style="margin-bottom:10px;display:none"></div>
+      <button class="btn" id="fwCheck" onclick="updCheck()">Nach Updates suchen</button>
+      <button class="btn pri" id="fwInstall" style="margin-top:8px;display:none" onclick="updInstall()">Jetzt installieren</button>
+      <div class="field" style="margin-top:14px"><label>Update-Passwort</label><button class="btn" style="width:auto;padding:8px 14px" onclick="changeOtaPw()">Ändern</button></div>
+    </div>
+    <h2>Info</h2>
+    <div class="card kv" id="info"></div>
+    <button class="btn red" onclick="restartDev()">Gerät neu starten</button>
+  </section>
+</div>
+
+<nav>
+  <button class="act" data-v="home" onclick="go('home')"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Zuhause</button>
+  <button data-v="mix" onclick="go('mix')"><svg viewBox="0 0 24 24"><path d="M6 4v16M12 4v16M18 4v16"/><circle cx="6" cy="14" r="2.2" fill="currentColor"/><circle cx="12" cy="8" r="2.2" fill="currentColor"/><circle cx="18" cy="16" r="2.2" fill="currentColor"/></svg>Mixer</button>
+  <button data-v="scenes" onclick="go('scenes')"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="2.5"/><rect x="13" y="3" width="8" height="8" rx="2.5"/><rect x="3" y="13" width="8" height="8" rx="2.5"/><rect x="13" y="13" width="8" height="8" rx="2.5"/></svg>Szenen</button>
+  <button data-v="sched" onclick="go('sched')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Zeitplan</button>
+  <button data-v="dev" onclick="go('dev')"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>Gerät</button>
+</nav>
+
+<div class="mask" id="mask" onclick="if(event.target===this)closeSheet()"><div class="sheet" id="sheet"></div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ================= Geräte & Verbindung ================= */
+const LS = {
+  get(k, d) { try { const v = localStorage.getItem("valora." + k); return v ? JSON.parse(v) : d; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem("valora." + k, JSON.stringify(v)); } catch (e) {} }
+};
+const sameOrigin = location.protocol === "http:" && !!location.hostname;
+let devices = LS.get("devices", null) || [{ name: "Valora", host: sameOrigin ? "" : "valora.local" }];
+let curDev = Math.min(LS.get("curDev", 0), devices.length - 1);
+let S = null;            // aktueller Gerätezustand
+let demo = false, okOnce = false, fails = 0, pollT = null, pending = {};
+
+function base() { const h = devices[curDev].host; return h ? "http://" + h : ""; }
+
+async function api(path, params, quiet) {
+  if (demo) { const r = Demo.handle(path, params || {}); S = r; render(); return r; }
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
+  try {
+    const opt = { signal: ctl.signal, cache: "no-store" };
+    if (params) { opt.method = "POST"; opt.body = new URLSearchParams(params); }
+    const res = await fetch(base() + path, opt);
+    const j = await res.json(); clearTimeout(to);
+    fails = 0; okOnce = true;
+    if (j && j.ch) { S = j; render(); }
+    return j;
+  } catch (e) {
+    clearTimeout(to); fails++;
+    if (!okOnce && fails >= 2) enterDemo();
+    else if (!quiet) toast("Keine Verbindung zum Gerät");
+    setCon();
+    return null;
+  }
+}
+function enterDemo() { demo = true; S = Demo.state(); document.getElementById("demoBanner").style.display = "block"; render(); }
+function typing() { const a = document.activeElement; return picking || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== "range"); }
+function poll() { clearTimeout(pollT); if (!document.hidden && !typing()) api("/api/state", null, true); pollT = setTimeout(poll, demo ? 1500 : 2000); }
+document.addEventListener("visibilitychange", () => { if (!document.hidden) poll(); });
+
+/* debounce für Slider */
+function send(key, val, delay) {
+  clearTimeout(pending[key]);
+  pending[key] = setTimeout(() => { const p = {}; p[key] = val; api("/api/set", p); delete pending[key]; }, delay || 220);
+}
+
+/* ================= Hilfen ================= */
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+function hexToRgb(h) { h = h.replace("#", ""); return [parseInt(h.substr(0, 2), 16), parseInt(h.substr(2, 2), 16), parseInt(h.substr(4, 2), 16)]; }
+function toast(t) { const e = $("toast"); e.textContent = t; e.classList.add("show"); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove("show"), 2200); }
+function setP(el) { const p = (el.value - el.min) / (el.max - el.min) * 100; el.style.setProperty("--p", p + "%"); }
+function slv(el, unit) { setP(el); const v = el.parentNode.querySelector(".v"); if (v) v.textContent = el.value + unit; el._touch = Date.now(); }
+function busy(el) { return el._touch && Date.now() - el._touch < 1500; }
+function tog(el, key) { el.classList.toggle("on"); const p = {}; p[key] = el.classList.contains("on") ? 1 : 0; api("/api/set", p); }
+function setTog(id, on) { $(id).classList.toggle("on", !!on); }
+function setVal(id, v) { const e = $(id); if (document.activeElement !== e && !busy(e)) e.value = v; }
+function mixSum(m) { return m.reduce((a, b) => a + b, 0) || 1; }
+function gradFor(mix, chs) {
+  const s = mixSum(mix); const parts = []; let acc = 0;
+  mix.forEach((m, i) => { if (m <= 0) return; const c = "#" + chs[i].color; parts.push(`${c} ${acc}%`); acc += m / s * 100; parts.push(`${c} ${acc}%`); });
+  if (!parts.length) return "linear-gradient(135deg,#444,#222)";
+  const cols = mix.map((m, i) => ({ m, c: "#" + chs[i].color })).filter(x => x.m > 0).sort((a, b) => b.m - a.m);
+  if (cols.length === 1) return `radial-gradient(circle at 30% 25%,${cols[0].c}, ${cols[0].c}AA 60%, #0008)`;
+  return `radial-gradient(circle at 28% 22%, ${cols[0].c} 0%, transparent 62%), radial-gradient(circle at 78% 35%, ${cols[1].c} 0%, transparent 60%)` +
+    (cols[2] ? `, radial-gradient(circle at 45% 85%, ${cols[2].c} 0%, transparent 58%)` : "") +
+    (cols[3] ? `, radial-gradient(circle at 85% 85%, ${cols[3].c} 0%, transparent 50%)` : "") + `, ${cols[0].c}`;
+}
+function parseScenes(str) {
+  return (str || "").split("\n").filter(l => l.trim()).map(l => {
+    const p = l.split("|"); const m = (p[1] || "").split(",").map(x => +x || 0); while (m.length < 4) m.push(0);
+    return { name: p[0] || "Szene", mix: m.slice(0, 4), intensity: +p[2] || 50, color: (p[3] || "FFB070").replace("#", "") };
+  });
+}
+function scenesToStr(arr) { return arr.map(s => [s.name.replace(/[|\n;]/g, " ").slice(0, 24), s.mix.map(v => Math.round(v)).join(","), Math.round(s.intensity), s.color].join("|")).join("\n"); }
+function parseSched(str) {
+  return (str || "").split(";").filter(x => x.trim()).map(it => {
+    const p = it.split(","); return { days: +p[0] || 0, start: p[1] || "07:00", end: p[2] || "08:00", scene: p[3] === "" || p[3] === undefined ? -1 : +p[3], intensity: +p[4] || 0, on: p[5] === undefined || p[5] === "" ? true : p[5] !== "0" };
+  });
+}
+function schedToStr(arr) { return arr.map(s => [s.days, s.start, s.end, s.scene, s.intensity, s.on ? 1 : 0].join(",")).join(";"); }
+const DAYS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+function mixColorHex(mix, chs) { let r = 0, g = 0, b = 0, s = 0; mix.forEach((m, i) => { const c = hexToRgb(chs[i].color); r += m * c[0]; g += m * c[1]; b += m * c[2]; s += m; }); if (!s) return "FFB070"; return [r, g, b].map(v => Math.round(v / s).toString(16).padStart(2, "0")).join("").toUpperCase(); }
+
+/* ================= Rendering ================= */
+function setCon() {
+  $("conDot").className = "dot " + (demo ? "demo" : (fails === 0 && okOnce ? "on" : ""));
+}
+function render() {
+  if (!S) return;
+  setCon();
+  const chs = S.ch, mix = S.mix, scenes = parseScenes(S.scenes);
+  $("hName").textContent = S.name || "Valora";
+  $("hSub").textContent = (S.room || "") + " · " + (demo ? "Demo" : (S.ap ? "Setup-Modus" : (S.power ? "aktiv" : "Standby")));
+  $("devCount").textContent = devices.length;
+  // Timer
+  document.querySelectorAll("#quick .chip[data-t]").forEach(c => c.classList.remove("on"));
+  $("boostChip").classList.toggle("on", S.boost > 0);
+  const ti = $("timerInfo");
+  if (S.timer > 0) { ti.style.display = "block"; ti.textContent = "Schaltet ab in " + Math.ceil(S.timer / 60) + " min · tippe erneut zum Abbrechen"; }
+  else if (S.boost > 0) { ti.style.display = "block"; ti.textContent = "Boost aktiv – noch " + Math.ceil(S.boost / 60) + " min"; }
+  else ti.style.display = "none";
+  renderHome();
+  // nächster Zeitplan
+  const sch = parseSched(S.sched).filter(s => s.on);
+  $("nextSched").textContent = sch.length ? "⏱ " + sch.length + " Zeitplan" + (sch.length > 1 ? "e" : "") + " aktiv · Gerätezeit " + S.time : "";
+  renderMixer(); renderScenesView(); renderSched(scenes); renderDev();
+  if (!window._synced && S.ch[0] && S.ch[0].scent !== undefined) { window._synced = 1; syncScenes(); }
+  if (S.ap && !window._apShown) { window._apShown = 1; go("dev"); }
+}
+
+function renderMixer() {
+  const chs = S.ch, mix = S.mix, sum = mixSum(mix);
+  const box = $("mixers");
+  if (!box.children.length) {
+    box.innerHTML = chs.map((c, i) => `<div class="mixrow sl"><input type="range" min="0" max="100" step="1" id="mx${i}" oninput="onMix(${i},this)"><span class="n" id="mxn${i}"></span><span class="v" id="mxv${i}"></span></div>`).join("");
+  }
+  chs.forEach((c, i) => {
+    const el = $("mx" + i); el.style.setProperty("--c", "#" + c.color);
+    if (!busy(el)) el.value = Math.round(mix[i]);
+    setP(el); $("mxn" + i).textContent = c.name; $("mxv" + i).textContent = Math.round(el.value) + " %";
+  });
+  // Donut
+  let off = 25, svg = '<circle cx="21" cy="21" r="15.9" fill="none" stroke="#23201D" stroke-width="6"/>';
+  mix.forEach((m, i) => { const p = m / sum * 100; if (p <= 0) return; svg += `<circle cx="21" cy="21" r="15.9" fill="none" stroke="#${chs[i].color}" stroke-width="6" stroke-dasharray="${p} ${100 - p}" stroke-dashoffset="${off}"/>`; off -= p; });
+  svg += `<text x="21" y="23.5" text-anchor="middle" font-size="6" fill="#F4EFE9" font-weight="600">${S.intensity}%</text>`;
+  $("donut").innerHTML = svg;
+  $("legend").innerHTML = chs.map((c, i) => `<div><span style="background:#${c.color}"></span>${esc(c.name)} <b>${Math.round(mix[i] / sum * 100)} %</b></div>`).join("");
+}
+
+function renderSched(scenes) {
+  const arr = parseSched(S.sched);
+  $("devTime").textContent = S.time;
+  $("schedList").innerHTML = arr.length ? arr.map((s, i) => {
+    const d = DAYS.filter((x, k) => s.days & (1 << k)).join(" ");
+    const sc = s.scene >= 0 && scenes[s.scene] ? scenes[s.scene].name : "Aktuelle Mischung";
+    return `<div class="card sch"><div class="grow" onclick="editSched(${i})"><div class="t">${s.start} – ${s.end}</div><div class="small muted">${d || "keine Tage"} · ${esc(sc)}${s.intensity ? " · " + s.intensity + " %" : ""}</div></div><button class="tog${s.on ? " on" : ""}" onclick="toggleSched(${i})"></button></div>`;
+  }).join("") : `<div class="card muted small">Noch keine Zeitpläne. Beispiel: Mo–Fr 06:30–08:00 „Morning Breeze“.</div>`;
+}
+
+function renderDev() {
+  $("setupCard").style.display = S.ap ? "block" : "none";
+  if (S.ap) { const wc = $("wifiCard"); if (wc.previousElementSibling.id !== "setupCard") $("setupCard").appendChild(wc); }
+  setVal("fName", S.name); setVal("fRoom", S.room);
+  const cfg = $("chCfg");
+  if (!cfg.children.length) {
+    cfg.innerHTML = S.ch.map((c, i) => `
+    <details class="card" id="cd${i}"><summary><span class="sw" id="cs${i}"></span><b class="grow" id="ct${i}"></b><span class="muted small" id="cl${i}"></span></summary>
+      <div class="field"><label>Name</label><input type="text" id="cn${i}" maxlength="20" onchange="chSet(${i},{name:this.value})"></div>
+      <div class="field"><label>Farbe</label><input type="color" id="cc${i}" onchange="chSet(${i},{color:this.value.slice(1)})"></div>
+      <div class="field"><label>Füllmenge (ml)</label><input type="number" id="ccap${i}" step="1" onchange="chSet(${i},{cap:this.value})"></div>
+      <div class="field"><label>Pumpe (ml/h)</label><input type="number" id="cfl${i}" step="0.05" onchange="chSet(${i},{flow:this.value})"></div>
+      <div class="field"><label>Duftstärke ×</label><input type="number" id="cst${i}" step="0.1" onchange="chSet(${i},{str:this.value})"></div>
+      <div class="btns" style="margin-top:10px"><button class="btn" onclick="testCh(${i},5)">Test 5 s</button><button class="btn" onclick="testCh(${i},30)">Entlüften 30 s</button></div>
+      <button class="btn pri" style="margin-top:10px" onclick="refill(${i})">Kartusche nachgefüllt</button>
+    </details>`).join("");
+  }
+  S.ch.forEach((c, i) => {
+    $("cs" + i).style.background = "#" + c.color; $("ct" + i).textContent = (i + 1) + " · " + c.name;
+    $("cl" + i).textContent = Math.round(c.level) + " % · " + Math.max(0, c.cap - c.used).toFixed(1) + " ml";
+    setVal("cn" + i, c.name); setVal("cc" + i, "#" + c.color.toLowerCase()); setVal("ccap" + i, c.cap); setVal("cfl" + i, c.flow); setVal("cst" + i, c.str);
+  });
+  [["fCycle", S.cycle, " s"], ["fDuty", S.maxduty, " %"], ["fFan", S.fan, " %"], ["fTouch", S.touchth, " %"], ["fLedN", S.ledn || 48, " LEDs"]].forEach(([id, v, u]) => {
+    const e = $(id); if (!busy(e)) e.value = v; setP(e); e.parentNode.querySelector(".v").textContent = e.value + u;
+  });
+  setTog("fQuiet", S.quiet);
+  setTog("fStatusLed", S.statusled);
+  renderUpd();
+  $("touchLive").textContent = (S.touch || []).map(v => (v > 0 ? "+" : "") + v + "%").join("  ");
+  if (!$("mHost")._init) { $("mHost")._init = 1; $("mHost").value = S.mqtt.host; $("mPort").value = S.mqtt.port; $("mUser").value = S.mqtt.user; setTog("mEn", S.mqtt.en); $("wSsid").value = S.ssid || ""; $("wHost").value = S.host || "valora"; }
+  $("mStat").textContent = !S.mqtt.en ? "deaktiviert" : (S.mqtt.connected ? "verbunden ✓" : "nicht verbunden");
+  const up = S.uptime, upS = up > 86400 ? Math.floor(up / 86400) + " d " + Math.floor(up % 86400 / 3600) + " h" : Math.floor(up / 3600) + " h " + Math.floor(up % 3600 / 60) + " min";
+  $("info").innerHTML = `<div>Firmware</div><div>${esc(S.fw)}</div><div>Geräte-ID</div><div>${esc(S.id)}</div><div>IP</div><div>${esc(S.ip)}</div><div>WLAN</div><div>${S.ap ? "Access Point" : esc(S.ssid) + " (" + S.rssi + " dBm)"}</div><div>Laufzeit</div><div>${upS}</div><div>Adresse</div><div>http://${esc(S.host)}.local</div>`;
+}
+
+/* ================= Duft-Katalog & Szenen-Bibliothek ================= */
+const SCENTS = {
+  citrus:     { n: "Zitrus",       e: "🍊", c: "F5B83D", f: "frisch",   d: "Bergamotte & Orange – hell, wach, sonnig" },
+  ocean:      { n: "Meeresbrise",  e: "🌊", c: "4FA3D9", f: "frisch",   d: "Salzige Luft, Wind, weite See" },
+  lavender:   { n: "Lavendel",     e: "🪻", c: "9B7FD1", f: "blumig",   d: "Beruhigend, sauber, provenzalisch" },
+  cedar:      { n: "Zedernholz",   e: "🪵", c: "9C6B3E", f: "holzig",   d: "Trockenes Holz, warm, erdend" },
+  vanilla:    { n: "Vanille",      e: "🍦", c: "E8C98F", f: "gourmand", d: "Weich, cremig, gemütlich" },
+  coconut:    { n: "Kokos",        e: "🥥", c: "EFE6D2", f: "gourmand", d: "Sonnencreme, Strand, Karibik" },
+  eucalyptus: { n: "Eukalyptus",   e: "🌿", c: "6FB59A", f: "krautig",  d: "Klar, kühl, befreiend" },
+  mint:       { n: "Pfefferminze", e: "🍃", c: "7ED8B6", f: "frisch",   d: "Kühl und spritzig" },
+  pine:       { n: "Tanne",        e: "🌲", c: "3F7D5A", f: "holzig",   d: "Bergwald, Harz, Weihnachten" },
+  rose:       { n: "Rose",         e: "🌹", c: "E37D8F", f: "blumig",   d: "Klassisch, romantisch" },
+  jasmine:    { n: "Jasmin",       e: "🌼", c: "F3E2B0", f: "blumig",   d: "Süß-blumig, Sommernacht" },
+  sandalwood: { n: "Sandelholz",   e: "🧘", c: "C08A5B", f: "holzig",   d: "Cremiges Holz, meditativ" },
+  cinnamon:   { n: "Zimt",         e: "🍂", c: "B5652F", f: "würzig",   d: "Würzig-warm, Winter, Gebäck" },
+  greentea:   { n: "Grüner Tee",   e: "🍵", c: "A8C686", f: "krautig",  d: "Zart, grün, japanisch" },
+  amber:      { n: "Amber",        e: "✨", c: "D9963B", f: "harzig",   d: "Harzig-warm, orientalisch" }
+};
+// mix = Duftanteile in %, light = Halo-Farbe, sky = Postkarten-Himmel, art = Motiv
+const LIB = [
+  { n: "Morning Breeze",   p: "Ostsee · 7 Uhr",          t: "Fenster auf, Kaffee an",          art: "morning",  sky: ["#FFD9A0", "#FFC3A0", "#9BC8F0"], light: "FFE2A8", i: 55, mix: { citrus: 50, ocean: 40, lavender: 10 } },
+  { n: "Tropical Escape",  p: "Malediven · Mittag",      t: "Barfuß, Sonne, Saft",             art: "beach",    sky: ["#7FD6F5", "#B8ECF5", "#FFE7A8"], light: "FFB347", i: 65, mix: { citrus: 60, ocean: 40 } },
+  { n: "Coastal Walk",     p: "Sylt · Nachmittag",       t: "Dünen, Wind, Treibholz",          art: "coast",    sky: ["#9EC9E8", "#D3E6F2", "#F2E4CC"], light: "8EC5E8", i: 50, mix: { citrus: 10, ocean: 55, cedar: 35 } },
+  { n: "Focus",            p: "Kopenhagen · Studio",     t: "Klarer Kopf, leiser Tisch",       art: "mountain", sky: ["#BFD9F2", "#E6F0F8", "#F7F3EA"], light: "CFE8FF", i: 50, mix: { citrus: 45, ocean: 25, cedar: 30 } },
+  { n: "Relax",            p: "Sofa · Abend",            t: "Decke, Kerze, durchatmen",        art: "field",    sky: ["#8E7CC3", "#C7A6E0", "#F2C6B8"], light: "B49CFF", i: 40, mix: { lavender: 70, cedar: 30 } },
+  { n: "Sleep",            p: "Schlafzimmer · Nacht",    t: "Ganz leise, ganz weich",          art: "night",    sky: ["#1C1E3F", "#3A3570", "#6E5BB5"], light: "6E5BB5", i: 25, mix: { lavender: 85, cedar: 15 } },
+  { n: "Provence",         p: "Valensole · Juli",        t: "Lavendelfeld in der Sonne",       art: "field",    sky: ["#9CCBF0", "#D8E6F5", "#F7D9A8"], light: "C9A6FF", i: 50, mix: { citrus: 25, lavender: 60, cedar: 15 } },
+  { n: "Forest Cabin",     p: "Norwegen · Kaminabend",   t: "Holz knistert, draußen Schnee",   art: "cabin",    sky: ["#2E3B55", "#4F5D7A", "#C9866A"], light: "FF8A3D", i: 45, mix: { citrus: 15, lavender: 15, cedar: 70 } },
+  { n: "Earl Grey",        p: "London · 5 o'clock",      t: "Bergamotte-Tee, Regen am Fenster", art: "city",    sky: ["#A9B4C2", "#D2D6DC", "#E8D3B5"], light: "F2C27A", i: 45, mix: { citrus: 60, lavender: 25, cedar: 15 } },
+  { n: "Fresh Linen",      p: "Garten · Waschtag",       t: "Wäsche flattert im Wind",         art: "linen",    sky: ["#A8D8F5", "#DDF0FA", "#F5FAFF"], light: "EAF4FF", i: 50, mix: { citrus: 15, ocean: 45, lavender: 40 } },
+  { n: "Gentleman",        p: "Mailand · Barbershop",    t: "Leder, Holz, frisch rasiert",     art: "city",     sky: ["#3B2F2A", "#6B4F3F", "#C08A5B"], light: "D99A5B", i: 50, mix: { citrus: 30, lavender: 20, cedar: 50 } },
+  { n: "Spa",              p: "Thermalbad · Ruheraum",   t: "Warmes Wasser, Dampf, Stille",    art: "spa",      sky: ["#8FD3CF", "#CDEDEA", "#F4F1EA"], light: "9FE0D8", i: 45, mix: { ocean: 50, lavender: 35, cedar: 15 } },
+  // --- Kollektion Tropical: Kokos · Zitrus · Meer · Jasmin
+  { n: "Karibik",          p: "Tobago · Strandbar",        t: "Kokos, Limette, türkis",           art: "beach",    sky: ["#55C6E8", "#A6E6F2", "#FFF1C2"], light: "FFC86B", i: 60, mix: { coconut: 50, ocean: 30, citrus: 20 } },
+  { n: "Hawaii",           p: "Maui · Abend",              t: "Blütenkette und Brandung",         art: "sunset",   sky: ["#5B3A8C", "#F0788C", "#FFD08A"], light: "FF8F7A", i: 55, mix: { coconut: 40, jasmine: 30, ocean: 30 } },
+  { n: "Santorini",        p: "Oia · Goldene Stunde",      t: "Weiße Häuser, blaue Kuppeln",      art: "island",   sky: ["#6FA8DC", "#F2C29B", "#FFE3B3"], light: "FFD39A", i: 50, mix: { citrus: 35, ocean: 40, jasmine: 25 } },
+  { n: "Bali Sunset",      p: "Uluwatu · Sonnenuntergang", t: "Klippen, Frangipani, Gold",        art: "sunset",   sky: ["#3D2C6B", "#E0607E", "#FFB347"], light: "FF7A45", i: 55, mix: { coconut: 45, citrus: 25, jasmine: 30 } },
+  { n: "Lagune",           p: "Bora Bora · Wasservilla",   t: "Glasklares Wasser unter dir",      art: "beach",    sky: ["#2FB5D8", "#8FE0EE", "#E8FBFF"], light: "6FE0F0", i: 50, mix: { ocean: 60, coconut: 25, jasmine: 15 } },
+  { n: "Sommernacht",      p: "Sevilla · Innenhof",        t: "Jasmin blüht, die Luft ist warm",  art: "night",    sky: ["#1E2450", "#4A3F7A", "#C98A6A"], light: "FFB98A", i: 40, mix: { jasmine: 60, citrus: 25, coconut: 15 } },
+  // --- Kollektion Winterzauber: Vanille · Zimt · Zitrus · Tanne
+  { n: "Cozy Winter",      p: "Tirol · Hüttenabend",       t: "Plätzchen, Schnee, warmes Licht",  art: "cabin",    sky: ["#24304A", "#43567A", "#E0A070"], light: "FF9A4D", i: 45, mix: { vanilla: 35, cinnamon: 30, pine: 20, citrus: 15 } },
+  { n: "Weihnachtsmarkt",  p: "Nürnberg · Advent",         t: "Glühwein, Orangen, Tanne",         art: "city",     sky: ["#1E2A44", "#3B4A70", "#C2603A"], light: "FF6A3D", i: 50, mix: { cinnamon: 40, citrus: 30, vanilla: 20, pine: 10 } },
+  { n: "Café de Paris",    p: "Montmartre · Morgen",       t: "Croissant und Milchschaum",        art: "city",     sky: ["#F2D6B3", "#E8C4A0", "#C9A27E"], light: "F2C08A", i: 45, mix: { vanilla: 55, cinnamon: 25, citrus: 20 } },
+  { n: "Bratapfel",        p: "Omas Küche · Advent",       t: "Es duftet aus dem Ofen",           art: "cabin",    sky: ["#3A2A3F", "#7A4A4A", "#E09A5A"], light: "FF8A4D", i: 45, mix: { cinnamon: 40, vanilla: 35, citrus: 25 } },
+  { n: "Schneespaziergang", p: "Allgäu · Neuschnee",       t: "Knirschen unter den Stiefeln",     art: "mountain", sky: ["#AFC6E0", "#E2ECF5", "#FFFFFF"], light: "E6F2FF", i: 50, mix: { pine: 60, citrus: 25, vanilla: 15 } },
+  { n: "Hüttenzauber",     p: "Zillertal · Skihütte",      t: "Holzofen, Kakao, Tannenduft",      art: "cabin",    sky: ["#1F2A40", "#3C4C6E", "#D98A5A"], light: "FFA060", i: 45, mix: { pine: 45, vanilla: 30, cinnamon: 25 } },
+  // --- Kollektion Wellness: Eukalyptus · Minze · Grüner Tee · Lavendel
+  { n: "Clear Mind",       p: "Atemübung · Morgen",        t: "Durchatmen, Kopf frei",            art: "morning",  sky: ["#BDEBDD", "#E3F6EF", "#F6FBF7"], light: "CFFFF0", i: 45, mix: { eucalyptus: 40, mint: 30, greentea: 30 } },
+  { n: "Nordic Sauna",     p: "Lappland · Aufguss",        t: "Dampf, Eukalyptus, Stille",        art: "spa",      sky: ["#5F7F8F", "#9FB8C2", "#E8DCCB"], light: "FFB27A", i: 55, mix: { eucalyptus: 55, mint: 25, lavender: 20 } },
+  { n: "Zen",              p: "Kyoto · Tempelgarten",      t: "Geharkter Kies, leises Wasser",    art: "garden",   sky: ["#CFE3C2", "#EAF1DC", "#F7EFE0"], light: "BFE3A0", i: 40, mix: { greentea: 60, lavender: 25, mint: 15 } },
+  { n: "Morgen-Yoga",      p: "Terrasse · Sonnenaufgang",  t: "Matte ausrollen, ankommen",        art: "morning",  sky: ["#FFD8B8", "#FCE8D8", "#E8F2EA"], light: "FFE0C0", i: 40, mix: { greentea: 45, eucalyptus: 30, lavender: 25 } },
+  { n: "Gipfelluft",       p: "Dolomiten · 2.900 m",       t: "Kalt, klar, endlos weit",          art: "mountain", sky: ["#6FA0D8", "#BFD8F0", "#F0F6FB"], light: "D0ECFF", i: 50, mix: { mint: 50, eucalyptus: 50 } },
+  // --- Kollektion Orient: Amber · Sandelholz · Rose · Vanille
+  { n: "Marrakesch",       p: "Medina · Nacht",            t: "Rosen, Laternen, warme Mauern",    art: "night",    sky: ["#2A1B3D", "#6B2F4A", "#D9963B"], light: "FF9A3D", i: 50, mix: { amber: 35, rose: 30, sandalwood: 20, vanilla: 15 } },
+  { n: "Wüstennacht",      p: "Wadi Rum · Lagerfeuer",     t: "Sterne über den Dünen",            art: "night",    sky: ["#14183A", "#3A2C5C", "#B8693A"], light: "E08A3D", i: 45, mix: { amber: 40, sandalwood: 35, vanilla: 25 } },
+  { n: "1001 Nacht",       p: "Istanbul · Palast",         t: "Seide, Rosenwasser, Gold",         art: "night",    sky: ["#2B1840", "#7A2E5A", "#E0A060"], light: "FF7A8A", i: 45, mix: { rose: 40, amber: 30, vanilla: 30 } },
+  { n: "Tempel",           p: "Angkor · Dämmerung",        t: "Räucherwerk und Stein",            art: "garden",   sky: ["#5A4A3A", "#A07A55", "#E8C08A"], light: "E0A050", i: 40, mix: { sandalwood: 60, amber: 40 } },
+  { n: "Rosenbad",         p: "Hammam · Rosenblüten",      t: "Warmer Marmor, Blütenblätter",     art: "spa",      sky: ["#E8A0B0", "#F5D0D8", "#FBEDE8"], light: "FF9AB0", i: 40, mix: { rose: 60, vanilla: 25, sandalwood: 15 } },
+  { n: "Kaschmir",         p: "Chalet · Kaminsessel",      t: "Weich, warm, eingekuschelt",       art: "cabin",    sky: ["#3A3040", "#6A5060", "#D8A880"], light: "FFB890", i: 40, mix: { vanilla: 40, sandalwood: 40, amber: 20 } },
+  // --- Kollektionsübergreifend
+  { n: "Sweet Dreams",     p: "Wolke sieben",              t: "Lavendel auf Vanillewolke",        art: "night",    sky: ["#2C2A5A", "#5C4D9A", "#C9A6E8"], light: "9C86E0", i: 25, mix: { lavender: 60, vanilla: 40 } },
+  { n: "Toskana",          p: "Val d'Orcia · Abend",       t: "Zypressen im letzten Licht",       art: "field",    sky: ["#F2A65A", "#F7CD8B", "#F2E3C0"], light: "FFB066", i: 50, mix: { citrus: 30, lavender: 20, cedar: 30, vanilla: 20 } },
+  { n: "Alpine Morning",   p: "Engadin · Sonnenaufgang",   t: "Klare Luft über dem See",          art: "mountain", sky: ["#8DB8E8", "#F2D0B5", "#FFF0D6"], light: "D6F0FF", i: 50, mix: { pine: 50, eucalyptus: 30, ocean: 20 } },
+  { n: "Mojito Bar",       p: "Havanna · Sommerabend",     t: "Minze, Limette, Musik",            art: "beach",    sky: ["#3FB8A8", "#A8E6CF", "#FFF3B0"], light: "9FF0C0", i: 55, mix: { mint: 50, citrus: 30, greentea: 20 } },
+  { n: "Kyoto Garden",     p: "Arashiyama · Morgen",       t: "Bambus, Tee, Stille",              art: "garden",   sky: ["#CFE3C2", "#EAF1DC", "#F7EFE0"], light: "BFE3A0", i: 40, mix: { greentea: 50, jasmine: 25, citrus: 25 } },
+  { n: "Rosengarten",      p: "Cotswolds · Juni",          t: "Tau auf den Blüten",               art: "garden",   sky: ["#F5C6D0", "#FBE3E8", "#E8F2DA"], light: "FF8FA8", i: 45, mix: { rose: 55, greentea: 25, citrus: 20 } }
+];
+const KITS = [
+  { n: "Classic",      d: "Frisch, blumig, holzig – die Grundausstattung",  s: ["citrus", "ocean", "lavender", "cedar"] },
+  { n: "Tropical",     d: "Strand, Inseln und warme Sommernächte",          s: ["coconut", "citrus", "ocean", "jasmine"] },
+  { n: "Winterzauber", d: "Hütte, Advent und Kaminabende",                   s: ["vanilla", "cinnamon", "citrus", "pine"] },
+  { n: "Wellness",     d: "Spa, Sauna und klarer Kopf",                      s: ["eucalyptus", "mint", "greentea", "lavender"] },
+  { n: "Orient",       d: "Warme Nächte, Rosen und Räucherwerk",             s: ["amber", "sandalwood", "rose", "vanilla"] }
+];
+const SCENE_ICONS = { morning: "🌅", beach: "🏝️", coast: "🌾", mountain: "🏔️", field: "🪻", night: "🌙", cabin: "🛖", city: "☕", linen: "🧺", spa: "♨️", sunset: "🌺", island: "🏛️", garden: "🎋" };
+
+/* ---------- Postkarten-Motive (SVG, Himmel kommt als CSS-Verlauf) ---------- */
+function artSvg(t) {
+  const D = "rgba(20,24,40,", L = "rgba(255,255,255,";
+  const waves = (y, c, a) => `<g class="wv">${[0, 1].map(k => `<path d="M${-400 + k * 400} ${y} q50 -10 100 0 t100 0 t100 0 t100 0 v80 h-400z" fill="${c}" opacity="${a}"/>`).join("")}</g>`;
+  const sun = (x, y, r, c) => `<circle class="gl" cx="${x}" cy="${y}" r="${r}" fill="${c || "#FFF6D8"}"/>`;
+  const palm = (x, s, f) => `<g transform="translate(${x} 240) scale(${s})" fill="${f}"><path d="M-4 0 Q0 -60 14 -120 L20 -118 Q8 -60 6 0z"/><g class="sw"><path d="M17 -120 q-40 -6 -62 14 q30 -24 62 -10z"/><path d="M17 -120 q38 -12 62 8 q-30 -20 -62 -4z"/><path d="M17 -120 q-14 -30 -46 -34 q34 12 44 36z"/><path d="M17 -120 q18 -30 50 -28 q-34 6 -48 30z"/><path d="M17 -120 q-30 10 -44 42 q18 -30 44 -40z"/></g></g>`;
+  const pines = (y, n, h, f, off) => { let o = ""; for (let k = 0; k < n; k++) { const x = off + k * (400 / (n - 1)) + (k % 2 ? 9 : -6), hh = h * (0.75 + ((k * 37) % 10) / 30); o += `<path d="M${x} ${y - hh} l${hh * 0.32} ${hh} h${-hh * 0.64}z" fill="${f}"/>`; } return o + `<rect x="0" y="${y}" width="400" height="${240 - y}" fill="${f}"/>`; };
+  const hills = (y, f, amp) => `<path d="M0 ${y} Q100 ${y - amp} 200 ${y} T400 ${y} V240 H0z" fill="${f}"/>`;
+  const stars = n => { let o = ""; for (let k = 0; k < n; k++) o += `<circle class="tw" style="animation-delay:${(k % 7) * 0.4}s" cx="${(k * 73) % 400}" cy="${(k * 41) % 120 + 6}" r="${k % 3 ? 1 : 1.6}" fill="#fff"/>`; return o; };
+  switch (t) {
+    case "beach": return sun(320, 52, 26) + waves(150, L + ".55)", 1) + waves(162, "#1E9EC9", .55) + `<path d="M0 188 Q200 172 400 190 V240 H0z" fill="#F6E2B3"/>` + palm(64, 1, D + ".72)") + palm(110, .7, D + ".55)");
+    case "sunset": return sun(200, 150, 48, "#FFE2A0") + `<rect y="150" width="400" height="90" fill="#3A2550" opacity=".55"/>` + [0, 1, 2, 3].map(k => `<rect class="wv2" x="${160 - k * 8}" y="${158 + k * 12}" width="${80 + k * 16}" height="3" rx="1.5" fill="#FFD08A" opacity="${0.7 - k * 0.15}"/>`).join("") + palm(46, 1.05, D + ".85)") + palm(350, .8, D + ".8)") + `<path d="M0 214 Q120 200 220 218 T400 210 V240 H0z" fill="${D}.85)"/>`;
+    case "coast": return sun(300, 46, 18) + waves(150, "#5C9EC8", .6) + `<path d="M0 170 Q90 140 190 168 T400 160 V240 H0z" fill="#E9D6AE"/><path d="M0 196 Q110 176 220 198 T400 192 V240 H0z" fill="#D7BE8E"/>` + [40, 60, 300, 330].map((x, k) => `<path class="sw" d="M${x} 196 q-4 -30 -10 -44 M${x + 4} 196 q2 -32 8 -46 M${x + 8} 196 q6 -24 14 -34" stroke="#8A7A4E" stroke-width="2" fill="none"/>`).join("") + `<path d="M120 60 q6 -6 12 0 q6 -6 12 0 M170 44 q5 -5 10 0 q5 -5 10 0" stroke="${D}.6)" stroke-width="2" fill="none"/>`;
+    case "mountain": return sun(90, 70, 22, "#FFF4DC") + `<path d="M0 170 L80 90 L130 130 L200 60 L270 140 L320 100 L400 160 V240 H0z" fill="#7C93AE"/><path d="M200 60 L180 82 L196 78 L206 90 L216 80 L222 84z M80 90 L68 102 L82 100 L90 108z" fill="#fff" opacity=".9"/><rect y="176" width="400" height="64" fill="#8FB4D6" opacity=".8"/>` + waves(186, L + ".35)", 1) + pines(214, 9, 34, "#3E5A52", 0);
+    case "field": return sun(300, 64, 24, "#FFF0C8") + hills(140, "#B7A0D8", 18) + `<path d="M0 160 Q200 140 400 162 V240 H0z" fill="#8E6CC0"/>` + [0, 1, 2, 3, 4, 5, 6].map(k => `<path d="M${-40 + k * 70} 240 Q${150 + k * 20} 190 ${200 + k * 4} 160" stroke="#6A4C9C" stroke-width="9" fill="none" opacity=".75"/>`).join("") + `<g fill="${D}.7)"><circle cx="70" cy="118" r="20"/><rect x="67" y="118" width="6" height="30"/></g>`;
+    case "night": return stars(40) + `<circle cx="310" cy="58" r="22" fill="#FFF4D6"/><circle cx="320" cy="52" r="20" fill="${D}.0)"/>` + `<path d="M0 180 Q100 150 200 178 T400 170 V240 H0z" fill="${D}.55)"/><path d="M0 204 Q140 184 260 206 T400 200 V240 H0z" fill="${D}.8)"/>` + `<g class="gl"><circle cx="90" cy="196" r="7" fill="#FFB65C"/><circle cx="90" cy="196" r="18" fill="#FFB65C" opacity=".25"/></g>`;
+    case "cabin": return stars(14) + `<path d="M0 150 L90 80 L170 140 L250 70 L400 150 V240 H0z" fill="#5A6888"/><path d="M90 80 l-18 14 h12 l6 6 l8 -8 z M250 70 l-22 18 h14 l8 6 l10 -10z" fill="#fff" opacity=".85"/>` + pines(196, 10, 40, "#2F3E46", -10) + `<path d="M0 206 Q200 192 400 208 V240 H0z" fill="#EEF2F7"/><g transform="translate(250 164)"><rect width="56" height="34" fill="#4A3426"/><path d="M-6 0 L28 -22 L62 0z" fill="#3A2A20"/><rect x="10" y="10" width="12" height="11" fill="#FFB65C" class="gl"/><rect x="34" y="10" width="12" height="11" fill="#FFB65C" class="gl"/><rect x="40" y="-28" width="7" height="16" fill="#3A2A20"/><circle class="sm" cx="44" cy="-34" r="5" fill="#fff" opacity=".35"/><circle class="sm" style="animation-delay:1.5s" cx="44" cy="-34" r="5" fill="#fff" opacity=".35"/></g>`;
+    case "city": return `<g fill="${D}.55)"><rect x="0" y="120" width="50" height="120"/><rect x="50" y="96" width="40" height="144"/><path d="M90 140 h60 v-30 l10 -14 l10 14 v30 h40 V240 H90z"/><rect x="210" y="104" width="54" height="136"/><rect x="264" y="130" width="40" height="110"/><path d="M304 118 h50 l12 -18 l12 18 h22 V240 H304z"/></g><g fill="#FFD37A" opacity=".85">${[[12, 140], [28, 160], [60, 116], [72, 150], [224, 126], [244, 150], [276, 146], [320, 140], [346, 160]].map(([x, y], k) => `<rect class="gl" style="animation-delay:${k * 0.3}s" x="${x}" y="${y}" width="8" height="10"/>`).join("")}</g><path d="M0 70 Q200 110 400 66" stroke="${D}.5)" fill="none"/>${[...Array(12)].map((_, k) => `<circle class="tw" style="animation-delay:${k * .25}s" cx="${16 + k * 33}" cy="${70 + Math.sin(k / 11 * Math.PI) * 18}" r="3" fill="#FFE3A0"/>`).join("")}<rect y="214" width="400" height="26" fill="${D}.8)"/>`;
+    case "linen": return sun(330, 50, 20) + `<path d="M20 80 Q200 110 380 80" stroke="${D}.5)" stroke-width="1.5" fill="none"/>` + [["#FFFFFF", 50], ["#F2D7D9", 120], ["#D9ECF7", 190], ["#FFFFFF", 260], ["#E8E0F5", 320]].map(([c, x], k) => `<path class="sw" style="animation-delay:${k * .3}s;transform-origin:${x + 20}px 90px" d="M${x} ${86 + Math.sin(x / 380 * Math.PI) * 12} h44 v${48 - k % 2 * 10} q-22 8 -44 0z" fill="${c}"/>`).join("") + `<path d="M0 190 Q200 170 400 192 V240 H0z" fill="#9BCB7E"/><path d="M0 210 Q200 196 400 212 V240 H0z" fill="#7DB466"/>`;
+    case "spa": return `<rect y="150" width="400" height="90" fill="#6CC1BB" opacity=".6"/>` + [0, 1, 2].map(k => `<ellipse class="rp" style="animation-delay:${k}s" cx="200" cy="190" rx="${60 + k * 40}" ry="${10 + k * 6}" fill="none" stroke="#fff" opacity=".5"/>`).join("") + `<g fill="${D}.6)"><ellipse cx="200" cy="176" rx="46" ry="12"/><ellipse cx="200" cy="158" rx="34" ry="10"/><ellipse cx="200" cy="142" rx="22" ry="8"/></g>` + [0, 1, 2].map(k => `<path class="sm" style="animation-delay:${k * 1.2}s" d="M${180 + k * 20} 120 q-10 -20 0 -40 q10 -20 0 -40" stroke="#fff" stroke-width="3" fill="none" opacity=".4"/>`).join("");
+    case "island": return sun(330, 60, 20) + waves(170, "#2F7FC1", .75) + `<path d="M0 150 Q120 110 230 150 V240 H0z" fill="#D9C7A8"/><g>${[[30, 120, 34, 28], [70, 108, 30, 30], [104, 124, 36, 24], [146, 132, 30, 22], [20, 146, 40, 22], [90, 146, 44, 20]].map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#FFFFFF"/><rect x="${x + w / 2 - 3}" y="${y + h - 10}" width="6" height="10" fill="#2F6FB0"/>`).join("")}<path d="M76 108 a12 12 0 0 1 24 0z" fill="#2F6FB0"/><path d="M150 132 a10 10 0 0 1 20 0z" fill="#2F6FB0"/></g>`;
+    case "garden": return sun(300, 60, 22, "#FFF7DE") + hills(170, "#9FC48A", 12) + [20, 44, 62, 340, 362, 384].map((x, k) => `<g class="sw" style="animation-delay:${k * .4}s;transform-origin:${x}px 240px"><rect x="${x}" y="${30 + k * 8}" width="7" height="${210 - k * 8}" fill="#5E8A4E"/>${[0, 1, 2, 3].map(j => `<rect x="${x}" y="${60 + j * 40 + k * 6}" width="7" height="2" fill="#3F6534"/>`).join("")}<path d="M${x + 7} ${70 + k * 10} q22 -6 34 6 q-18 -2 -34 0z" fill="#6FA35C"/></g>`).join("") + `<g fill="${D}.55)"><path d="M150 200 h100 l-10 -30 h-80z"/><path d="M140 170 h120 l-20 -16 h-80z"/></g>`;
+    default: return sun(310, 60, 22) + hills(170, "#9ED39A", 16) + `<path d="M0 196 Q200 176 400 198 V240 H0z" fill="#7CB97C"/>` + `<path d="M80 70 q6 -6 12 0 q6 -6 12 0 M120 54 q5 -5 10 0 q5 -5 10 0" stroke="${D}.55)" stroke-width="2" fill="none"/>`;
+  }
+}
+function artHtml(sc, cls) {
+  const bg = `linear-gradient(180deg,${sc.sky[0]} 0%,${sc.sky[1]} 55%,${sc.sky[2]} 100%)`;
+  return `<div class="art ${cls || ""}" style="background:${bg}"><svg viewBox="0 0 400 240" preserveAspectRatio="xMidYMax slice">${artSvg(sc.art)}</svg></div>`;
+}
+
+/* ================= Kartuschen, Freischaltung, Vorschläge ================= */
+function slotScents(chs) { return (chs || S.ch).map(c => c.scent || ""); }
+function installedSet(list) { return new Set((list || slotScents()).filter(Boolean)); }
+function sceneOk(sc, set) { return Object.keys(sc.mix).every(k => set.has(k)); }
+function missingFor(sc, set) { return Object.keys(sc.mix).filter(k => !set.has(k)); }
+function libMix(sc, slots) {                       // Duftanteile -> Kanal-Mischung
+  const m = [0, 0, 0, 0];
+  Object.entries(sc.mix).forEach(([k, v]) => { const idx = slots.map((s, i) => s === k ? i : -1).filter(i => i >= 0); idx.forEach(i => m[i] += v / idx.length); });
+  return m.map(v => Math.round(v));
+}
+function libByName(n) { return LIB.find(s => s.n === n); }
+function desiredScenes() {                         // Szenenliste fürs Gerät (Touch-Taste, Zeitplan, Home Assistant)
+  const slots = slotScents(), set = installedSet(slots), cur = parseScenes(S.scenes);
+  const custom = cur.filter(s => !libByName(s.name));
+  const lib = LIB.filter(s => sceneOk(s, set)).map(s => ({ name: s.n, mix: libMix(s, slots), intensity: s.i, color: s.light }));
+  return scenesToStr(lib.slice(0, Math.max(0, 16 - custom.length)).concat(custom));
+}
+let syncing = false;
+async function syncScenes() {
+  if (!S || syncing) return; const want = desiredScenes(); if (want === S.scenes) return;
+  syncing = true;
+  const oldNames = parseScenes(S.scenes).map(x => x.name), newNames = parseScenes(want).map(x => x.name);
+  const sch = parseSched(S.sched); let chg = false;
+  sch.forEach(x => { if (x.scene >= 0) { const ni = newNames.indexOf(oldNames[x.scene]); if (ni !== x.scene) { x.scene = ni; chg = true; } } });
+  await api("/api/scenes", { data: want }, true);
+  if (chg) await api("/api/sched", { data: schedToStr(sch) }, true);
+  syncing = false;
+}
+async function playLib(name) {
+  await syncScenes();
+  const idx = parseScenes(S.scenes).findIndex(s => s.name === name);
+  if (idx < 0) { toast("Szene passt nicht zu den Kartuschen"); return; }
+  await api("/api/set", { scene: idx, power: 1 }); toast("„" + name + "“ – gute Reise ✈️");
+  if (navigator.vibrate) navigator.vibrate(12);
+}
+function suggestions() {                           // Welcher Duft-Tausch bringt die meisten neuen Szenen?
+  const slots = slotScents(), set = installedSet(slots), have = LIB.filter(s => sceneOk(s, set)).length, out = [];
+  Object.keys(SCENTS).filter(k => !set.has(k)).forEach(k => {
+    let best = null;
+    slots.forEach((old, i) => {
+      const ns = slots.slice(); ns[i] = k; const st = installedSet(ns);
+      const gained = LIB.filter(s => sceneOk(s, st) && !sceneOk(s, set)), lost = LIB.filter(s => sceneOk(s, set) && !sceneOk(s, st));
+      const score = gained.length - lost.length;
+      if (!best || score > best.score || (score === best.score && lost.length < best.lost.length)) best = { k, slot: i, old, gained, lost, score, total: have + score };
+    });
+    if (best && best.gained.length) out.push(best);
+  });
+  return out.sort((a, b) => b.score - a.score || b.gained.length - a.gained.length).slice(0, 4);
+}
+
+/* ================= Startseite ================= */
+function activeLib() { const sc = parseScenes(S.scenes)[S.scene]; return S.scene >= 0 && sc ? libByName(sc.name) : null; }
+function renderHome() {
+  const set = installedSet(), lib = activeLib(), scenes = parseScenes(S.scenes);
+  const hero = $("hero");
+  const key = (lib ? lib.n : "mix") + "|" + S.power;
+  if (hero._k !== key) {
+    hero._k = key;
+    $("heroArt").innerHTML = lib ? artHtml(lib, S.power ? "live" : "") : `<div class="art" style="background:${gradFor(S.mix, S.ch)}"></div>`;
+    $("heroTitle").textContent = lib ? lib.n : (S.scene >= 0 && scenes[S.scene] ? scenes[S.scene].name : "Eigene Mischung");
+    $("heroPlace").textContent = lib ? (SCENE_ICONS[lib.art] || "✨") + " " + lib.p : "Deine Komposition";
+    $("heroTag").textContent = lib ? lib.t : "";
+    document.documentElement.style.setProperty("--tint", lib ? lib.sky[1] : "#" + mixColorHex(S.mix, S.ch));
+  }
+  hero.classList.toggle("off", !S.power);
+  $("pwBtn").classList.toggle("on", S.power);
+  $("heroState").textContent = S.power ? (S.boost > 0 ? "Boost" : (S.active >= 0 && S.ch[S.active] ? "dosiert " + S.ch[S.active].name : "läuft")) : "aus";
+  $("heroMix").innerHTML = S.mix.map((m, i) => m > 0 ? `<span><i style="background:#${S.ch[i].color}"></i>${esc(S.ch[i].name)} ${Math.round(m / mixSum(S.mix) * 100)}%</span>` : "").join("");
+  // Szenen-Karussell
+  const ok = LIB.filter(s => sceneOk(s, set));
+  const car = $("homeScenes"), ck = ok.map(s => s.n).join() + "|" + (lib ? lib.n : "");
+  if (car._k !== ck) {
+    car._k = ck;
+    car.innerHTML = ok.map(s => `<button class="mini${lib && lib.n === s.n ? " cur" : ""}" onclick="playLib('${esc(s.n)}')">${artHtml(s)}<b>${esc(s.n)}</b><small>${esc(s.p)}</small></button>`).join("") +
+      `<button class="mini more" onclick="go('scenes')"><b>Alle Szenen</b><small>${ok.length} von ${LIB.length} frei</small></button>`;
+  }
+  // Kartuschen
+  $("carts").innerHTML = S.ch.map((c, i) => {
+    const sc = SCENTS[c.scent], lvl = c.level, cls = (S.active === i || S.test === i ? " active" : "") + (lvl < 2 ? " empty" : lvl < 15 ? " low" : "") + (sc ? "" : " none");
+    return `<button class="cart${cls}" onclick="slotSheet(${i})"><div class="tube"><i style="height:${sc ? Math.max(lvl, 3) : 0}%;background:linear-gradient(180deg,#${c.color}CC,#${c.color})"></i><span>${sc ? sc.e : "+"}</span></div><div class="nm">${sc ? esc(sc.n) : "leer"}</div><div class="pc">${!sc ? "Platz " + (i + 1) : lvl < 2 ? "leer" : Math.round(lvl) + " %"}</div></button>`;
+  }).join("");
+  $("detectInfo").textContent = S.detect === "nfc" ? "Düfte werden automatisch erkannt" : "Tippe auf einen Platz, um den Duft zuzuordnen";
+  renderLight(lib);
+}
+
+/* ================= Licht ================= */
+const SWATCH = ["FFB070", "FFE2A8", "FF8A3D", "FF7A9A", "B49CFF", "4FA3D9", "9FE0D8", "7FB069", "FFF4E6"];
+function renderLight(lib) {
+  const L = S.led, mode = !L.on ? "off" : L.auto ? "duft" : (lib && L.color.toUpperCase() === lib.light ? "szene" : "farbe");
+  document.querySelectorAll("#lightModes .chip").forEach(b => b.classList.toggle("on", b.dataset.m === mode));
+  $("lightDot").style.background = L.on ? "#" + (L.auto ? mixColorHex(S.mix, S.ch) : L.color) : "transparent";
+  const swH = SWATCH.map(c => `<button class="swb${!L.auto && L.color.toUpperCase() === c ? " on" : ""}" style="background:#${c}" onclick="setLight('farbe','${c}')"></button>`).join("") +
+    `<button class="swb pick" onclick="openPicker()">+</button>`;
+  const sw = $("swatches"); if (sw._h !== swH) { sw.innerHTML = swH; sw._h = swH; }   // nur neu bauen, wenn sich etwas geändert hat (sonst gehen Tipps verloren)
+  const b = $("hLedBri"); if (!busy(b)) b.value = L.bri; setP(b); $("hLedBriV").textContent = b.value + " %";
+  setTog("hLogo", (S.logo || {}).on);
+  const lb = $("hLogoBri"); if (!busy(lb)) lb.value = (S.logo || {}).bri || 50; setP(lb); $("hLogoBriV").textContent = lb.value + " %";
+  $("swatches").style.display = mode === "farbe" ? "flex" : "none";
+  const fx = L.fx || 0;
+  document.querySelectorAll("#lightFx .chip").forEach(b => b.classList.toggle("on", +b.dataset.f === fx));
+  $("fxSpdRow").style.display = fx ? "" : "none";
+  const fs = $("hFxSpd"); if (!busy(fs)) fs.value = L.spd || 50; setP(fs); $("hFxSpdV").textContent = fs.value + " %";
+}
+let pickT = 0, picking = false;
+function pickCol(v, done) { picking = !done; clearTimeout(pickT); pickT = setTimeout(() => setLight("farbe", v.slice(1)), done ? 0 : 250); }
+function hsv2hex(h, s) { const f = n => { const k = (n + h / 60) % 6; return Math.round(255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1)))); }; return [f(5), f(3), f(1)].map(x => x.toString(16).padStart(2, "0")).join("").toUpperCase(); }
+function hex2hs(hex) { const r = parseInt(hex.slice(0, 2), 16) / 255, g = parseInt(hex.slice(2, 4), 16) / 255, b = parseInt(hex.slice(4, 6), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [Math.round((h * 60 + 360) % 360), mx ? d / mx : 0]; }
+function openPicker() {
+  const [h0, s0] = hex2hs(((S && S.led && S.led.color) || "FFB070").padStart(6, "0"));
+  sheet(`<h3>Eigene Farbe</h3>
+    <div id="pkPrev" style="height:64px;border-radius:16px;margin:10px 0 18px"></div>
+    <div class="small muted" style="margin-bottom:6px">Farbton</div>
+    <input type="range" class="hue" id="pkH" min="0" max="359" value="${h0}" oninput="pkUpd()">
+    <div class="small muted" style="margin:14px 0 6px">Sättigung</div>
+    <input type="range" class="sat" id="pkS" min="0" max="100" value="${Math.round(s0 * 100)}" oninput="pkUpd()">
+    <button class="btn pri" style="margin-top:18px" onclick="pkUpd(true);closeSheet()">Fertig</button>`);
+  pkUpd(false, true);
+}
+function pkUpd(done, init) {
+  const h = +$("pkH").value, s = +$("pkS").value / 100, hex = hsv2hex(h, s);
+  $("pkPrev").style.background = "#" + hex; $("pkS").style.setProperty("--hc", "#" + hsv2hex(h, 1));
+  if (!init) pickCol("#" + hex, !!done);
+}
+function renderUpd() {
+  const u = S.upd || {}, st = u.state || "idle";
+  $("fwCur").textContent = S.fw;
+  const txt = { idle: "Noch nicht gesucht.", checking: "Suche nach Updates …", current: "Valora ist auf dem neuesten Stand.",
+    available: "Neue Version " + u.latest + " verfügbar!", downloading: "Update wird geladen und installiert – Valora startet danach neu (ca. 1 Min.) …" }[st]
+    || ("Fehler: " + st.replace(/^error: /, ""));
+  $("fwStat").textContent = txt;
+  $("fwNotes").style.display = st === "available" && u.notes ? "" : "none"; $("fwNotes").textContent = u.notes || "";
+  $("fwInstall").style.display = st === "available" ? "" : "none";
+  $("fwCheck").disabled = st === "checking" || st === "downloading";
+  const bn = $("updBanner"); if (bn) { bn.style.display = st === "available" ? "" : "none"; bn.querySelector("b").textContent = "Update " + u.latest + " verfügbar"; }
+}
+function updCheck() { api("/api/update/check", {}); }
+function updInstall() {
+  sheet(`<h3>Update installieren?</h3><div class="muted">Valora lädt Version ${esc((S.upd || {}).latest || "")} von GitHub und startet danach neu. Das dauert etwa eine Minute. Pumpen werden dabei gestoppt.</div>
+    <button class="btn pri" style="margin-top:14px" onclick="closeSheet();api('/api/update/install',{})">Installieren</button>
+    <button class="btn" style="margin-top:8px" onclick="closeSheet()">Abbrechen</button>`);
+}
+function changeOtaPw() {
+  sheet(`<h3>Update-Passwort ändern</h3><div class="muted small">Gilt für die Update-Seite (/update) und Updates aus der Arduino IDE.</div>
+    <div class="field" style="margin-top:12px"><label>Aktuell</label><input type="password" id="opOld"></div>
+    <div class="field"><label>Neu (mind. 4 Zeichen)</label><input type="password" id="opNew"></div>
+    <button class="btn pri" style="margin-top:12px" onclick="saveOtaPw()">Speichern</button>`);
+}
+async function saveOtaPw() {
+  const o = $("opOld").value, n = $("opNew").value;
+  if (n.length < 4) { toast("Mind. 4 Zeichen"); return; }
+  const r = await api("/api/set", { otapw: o + "|" + n });
+  closeSheet(); toast(r && !r.error ? "Passwort geändert" : "Aktuelles Passwort falsch");
+}
+function setFx(f) { api("/api/set", { ledfx: f, led: 1 }); if (navigator.vibrate) navigator.vibrate(8); }
+function setLight(m, col) {
+  const lib = activeLib();
+  if (m === "off") api("/api/set", { led: 0 });
+  else if (m === "duft") api("/api/set", { led: 1, ledauto: 1 });
+  else if (m === "szene") { if (!lib) { toast("Erst eine Szene wählen"); return; } api("/api/set", { ledcolor: lib.light }); }
+  else api("/api/set", { ledcolor: col || (S.led.auto ? mixColorHex(S.mix, S.ch) : S.led.color) });
+}
+
+/* ================= Kartuschen-Platz ================= */
+function slotSheet(i) {
+  const c = S.ch[i], cur = c.scent, set = installedSet();
+  const fam = {}; Object.entries(SCENTS).forEach(([k, s]) => (fam[s.f] = fam[s.f] || []).push(k));
+  const opts = Object.entries(fam).map(([f, ks]) => `<div class="fam">${f}</div><div class="scgrid">` + ks.map(k => {
+    const s = SCENTS[k], ns = slotScents(); ns[i] = k; const n = LIB.filter(x => sceneOk(x, installedSet(ns))).length;
+    const dup = k !== cur && set.has(k);
+    return `<button class="sc${k === cur ? " on" : ""}" onclick="setSlot(${i},'${k}')"><span class="e" style="background:#${s.c}33">${s.e}</span><b>${s.n}</b><small>${dup ? "schon drin · " : ""}${n} Szenen</small></button>`;
+  }).join("") + `</div>`).join("");
+  sheet(`<h3>Platz ${i + 1}: ${cur && SCENTS[cur] ? SCENTS[cur].e + " " + SCENTS[cur].n : "leer"}</h3>
+    <div class="small muted" style="margin:-4px 0 12px">${S.detect === "nfc" ? "Automatisch erkannt über das Etikett der Flasche." : "Wähle, welcher Duft in diesem Platz steckt. Die Zahl zeigt, wie viele Urlaubs-Szenen du damit insgesamt freischaltest."}</div>
+    ${opts}
+    <button class="btn" style="margin-top:12px" onclick="setSlot(${i},'')">Platz leeren</button>
+    ${S.detect === "nfc" ? "" : `<div class="hint">🏷️ <b>Automatische Erkennung</b> ist vorbereitet: Ein NFC-Aufkleber an jeder Flasche und ein kleiner Leser unter jedem Platz – dann stellt Valora das von selbst ein.</div>`}`);
+}
+async function setSlot(i, k) {
+  const s = SCENTS[k];
+  const p = { ch: i, scent: k }; if (s) { p.name = s.n; p.color = s.c; } else { p.name = "leer"; }
+  closeSheet(); await api("/api/channel", p); await syncScenes();
+  toast(s ? s.e + " " + s.n + " in Platz " + (i + 1) : "Platz " + (i + 1) + " ist leer");
+}
+
+/* ================= Szenen-Seite ================= */
+function renderScenesView() {
+  const set = installedSet(), lib = activeLib(), cur = parseScenes(S.scenes);
+  const ok = LIB.filter(s => sceneOk(s, set)), locked = LIB.filter(s => !sceneOk(s, set));
+  const key = [...set].join() + "|" + (lib ? lib.n : "") + "|" + S.scenes.length;
+  const box = $("scenes"); if (box._k === key) return; box._k = key;
+  $("sceneCount").textContent = ok.length + " von " + LIB.length + " Szenen frei";
+  box.innerHTML = ok.map(s => postcard(s, lib && lib.n === s.n, false)).join("");
+  const custom = cur.map((s, i) => ({ s, i })).filter(x => !libByName(x.s.name));
+  $("customScenes").innerHTML = custom.map(({ s, i }) => `<button class="scene${S.scene === i ? " cur" : ""}" style="background:${gradFor(s.mix, S.ch)}" onclick="applyScene(${i})"><span class="more" onclick="event.stopPropagation();sceneMenu(${i})">⋯</span><b>${esc(s.name)}</b><small>Eigene Mischung</small></button>`).join("") +
+    `<button class="scene add" onclick="go('mix')"><b style="font-size:30px;font-weight:300">+</b><small>Im Mixer komponieren</small></button>`;
+  const have = ok.length, kits = KITS.map(k => {
+    const st = new Set(k.s), sc = LIB.filter(x => sceneOk(x, st));
+    return { k, sc, keep: k.s.filter(x => set.has(x)), add: k.s.filter(x => !set.has(x)) };
+  }).sort((x, y) => (y.add.length === 0) - (x.add.length === 0) || x.add.length - y.add.length || y.sc.length - x.sc.length);
+  const swaps = suggestions().filter(x => x.score > 0).slice(0, 2);
+  $("suggest").innerHTML = kits.map(x => `<div class="sug${x.add.length ? "" : " mine"}"><div class="row"><div class="kitE">${x.k.s.map(k => `<span class="e" style="background:#${SCENTS[k].c}33">${SCENTS[k].e}</span>`).join("")}</div><span class="plus">${x.sc.length}</span></div>
+      <div style="margin-top:10px"><b>${x.k.n}</b> <span class="muted small">· ${x.k.d}</span></div>
+      <div class="small" style="margin-top:6px">${x.add.length ? `Neu dazu: <b>${x.add.map(k => SCENTS[k].n).join(", ")}</b>${x.keep.length ? ` <span class="muted">· behältst ${x.keep.map(k => SCENTS[k].n).join(", ")}</span>` : ""}` : `<span style="color:var(--ok)">✓ Steckt gerade in deinem Valora</span>`}</div>
+      <div class="small muted" style="margin-top:6px">${x.sc.map(g => (SCENE_ICONS[g.art] || "") + " " + esc(g.n)).join(" · ")}</div></div>`).join("") +
+    swaps.map(x => { const s = SCENTS[x.k], o = SCENTS[x.old]; return `<div class="sug"><div class="row"><span class="e" style="background:#${s.c}33">${s.e}</span><div class="grow"><b>Nur ein Tausch: ${s.n}</b><div class="small muted">${o ? "statt " + o.n + " in Platz " + (x.slot + 1) : "in Platz " + (x.slot + 1)}</div></div><span class="plus">+${x.score}</span></div><div class="small muted" style="margin-top:6px">Neu: ${x.gained.map(g => esc(g.n)).join(", ")}</div></div>`; }).join("");
+  $("locked").innerHTML = locked.sort((a, b) => missingFor(a, set).length - missingFor(b, set).length).map(s => postcard(s, false, true, missingFor(s, set))).join("");
+}
+function postcard(s, cur, lock, miss) {
+  const parts = Object.entries(s.mix).map(([k, v]) => `${SCENTS[k].e} ${v}%`).join("  ");
+  return `<button class="post${cur ? " cur" : ""}${lock ? " lock" : ""}" onclick="${lock ? `lockedInfo('${esc(s.n)}')` : `playLib('${esc(s.n)}')`}">${artHtml(s)}
+    <div class="cap"><b>${esc(s.n)}</b><small>${esc(s.p)}</small><small class="mx">${lock ? "🔒 braucht " + miss.map(k => SCENTS[k].n).join(" + ") : parts}</small></div></button>`;
+}
+function lockedInfo(n) {
+  const s = libByName(n), set = installedSet(), miss = missingFor(s, set);
+  sheet(`<div class="sheetArt">${artHtml(s, "live")}</div><h3 style="margin-top:12px">${esc(s.n)}</h3><div class="muted small">${esc(s.p)} · ${esc(s.t)}</div>
+    <div class="card" style="background:var(--card2);margin-top:12px">${Object.entries(s.mix).map(([k, v]) => `<div class="row sb" style="padding:5px 0"><span>${SCENTS[k].e} ${SCENTS[k].n}</span><b style="color:${set.has(k) ? "var(--ok)" : "var(--warn)"}">${v} % ${set.has(k) ? "✓" : "fehlt"}</b></div>`).join("")}</div>
+    <div class="small muted">Valora hat 4 Plätze. Für diese Szene brauchst du ${miss.map(k => "<b>" + SCENTS[k].n + "</b>").join(" und ")} in einem der Plätze.</div>
+    <button class="btn pri" style="margin-top:12px" onclick="closeSheet()">Alles klar</button>`);
+}
+
+/* ================= Aktionen ================= */
+function go(v) {
+  document.querySelectorAll(".view").forEach(e => e.classList.toggle("act", e.id === "v-" + v));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("act", b.dataset.v === v));
+  window.scrollTo(0, 0);
+}
+function togglePower() { if (!S) return; S.power = !S.power; render(); api("/api/set", { power: S.power ? 1 : 0 }); if (navigator.vibrate) navigator.vibrate(10); }
+function onIntensity(el) { slv(el, " %"); $("intV").textContent = el.value + " %"; S.intensity = +el.value; send("intensity", el.value); }
+function setTimer(m) { if (S.timer > 0 && Math.abs(S.timer - m * 60) < 90) { api("/api/set", { timer: 0 }); toast("Timer abgebrochen"); return; } api("/api/set", { timer: m }); toast("Läuft " + (m >= 60 ? m / 60 + " h" : m + " min") + ", dann aus"); }
+function toggleBoost() { api("/api/set", { boost: S.boost > 0 ? 0 : 10 }); }
+function applyScene(i) { api("/api/set", { scene: i, power: 1 }); const s = parseScenes(S.scenes)[i]; if (s) toast("„" + s.name + "“ aktiviert"); }
+
+function onMix(i, el) {
+  slv(el, " %");
+  let mix = S.mix.slice(); const nv = +el.value;
+  if ($("autoNorm").classList.contains("on")) {
+    const others = mix.reduce((a, v, k) => k === i ? a : a + v, 0), rest = 100 - nv;
+    mix = mix.map((v, k) => k === i ? nv : (others > 0 ? v / others * rest : rest / 3));
+  } else mix[i] = nv;
+  mix = mix.map(v => Math.max(0, Math.round(v * 10) / 10));
+  S.mix = mix; S.scene = -1;
+  mix.forEach((v, k) => { if (k !== i) { const e = $("mx" + k); e.value = Math.round(v); setP(e); $("mxv" + k).textContent = Math.round(v) + " %"; } });
+  $("mxv" + i).textContent = nv + " %";
+  renderMixer();
+  send("mix", mix.join(","), 300);
+}
+function evenMix() { api("/api/set", { mix: "25,25,25,25" }); }
+
+function sheet(html) { $("sheet").innerHTML = '<div class="grab"></div>' + html; $("mask").classList.add("show"); }
+function closeSheet() { $("mask").classList.remove("show"); }
+
+function saveSceneFromMix(editIdx) {
+  if (editIdx === undefined) { editIdx = window._editIdx >= 0 ? window._editIdx : -1; }
+  window._editIdx = -1;
+  const scenes = parseScenes(S.scenes); const ed = editIdx !== undefined && editIdx >= 0 ? scenes[editIdx] : null;
+  sheet(`<h3>${ed ? "Szene bearbeiten" : "Neue Szene"}</h3>
+   <div class="small muted" style="margin-bottom:8px">Übernimmt die aktuelle Mischung (${S.mix.map((m, i) => Math.round(m / mixSum(S.mix) * 100) + "% " + esc(S.ch[i].name)).join(", ")}) und Intensität ${S.intensity} %.</div>
+   <div class="card" style="background:var(--card2)"><div class="field"><label>Name</label><input type="text" id="snName" maxlength="24" value="${ed ? esc(ed.name) : ""}" placeholder="z. B. Sommerabend"></div>
+   <div class="field"><label>Lichtfarbe</label><input type="color" id="snCol" value="#${(ed ? ed.color : mixColorHex(S.mix, S.ch)).toLowerCase()}"></div></div>
+   <div class="btns"><button class="btn" onclick="closeSheet()">Abbrechen</button><button class="btn pri" onclick="doSaveScene(${ed ? editIdx : -1})">Sichern</button></div>`);
+  setTimeout(() => $("snName").focus(), 300);
+}
+function doSaveScene(idx) {
+  const name = $("snName").value.trim(); if (!name) { toast("Bitte einen Namen eingeben"); return; }
+  const scenes = parseScenes(S.scenes);
+  const sc = { name, mix: S.mix.map(v => Math.round(v)), intensity: S.intensity, color: $("snCol").value.slice(1).toUpperCase() };
+  if (idx >= 0) scenes[idx] = sc; else scenes.push(sc);
+  if (scenes.length > 16) { toast("Maximal 16 Szenen"); return; }
+  api("/api/scenes", { data: scenesToStr(scenes) }); closeSheet(); toast("Szene gesichert");
+}
+function sceneMenu(i) {
+  const s = parseScenes(S.scenes)[i];
+  sheet(`<h3>${esc(s.name)}</h3><div style="display:grid;gap:10px">
+    <button class="btn pri" onclick="applyScene(${i});closeSheet()">Aktivieren</button>
+    <button class="btn" onclick="editScene(${i})">In Mixer laden &amp; bearbeiten</button>
+    <button class="btn" onclick="shareScene(${i})">Rezept teilen</button>
+    <button class="btn" onclick="moveScene(${i},-1)">Nach vorn</button>
+    <button class="btn red" onclick="delScene(${i})">Löschen</button></div>`);
+}
+function editScene(i) { closeSheet(); applyScene(i); go("mix"); setTimeout(() => { toast("Mischung anpassen, dann „Als Szene sichern“"); window._editIdx = i; }, 200); }
+function delScene(i) { const sc = parseScenes(S.scenes); sc.splice(i, 1); api("/api/scenes", { data: scenesToStr(sc) }); closeSheet(); }
+function moveScene(i, d) { const sc = parseScenes(S.scenes); const j = i + d; if (j < 0 || j >= sc.length) { closeSheet(); return; } [sc[i], sc[j]] = [sc[j], sc[i]]; api("/api/scenes", { data: scenesToStr(sc) }); closeSheet(); }
+function b64u(s) { return btoa(unescape(encodeURIComponent(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function unb64u(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; return decodeURIComponent(escape(atob(s))); }
+async function shareScene(i) {
+  const s = parseScenes(S.scenes)[i];
+  const code = "VALORA1:" + b64u(JSON.stringify({ n: s.name, m: s.mix, i: s.intensity, c: s.color, k: S.ch.map(c => c.name) }));
+  const sum = mixSum(s.mix);
+  const txt = `Valora Duftrezept „${s.name}“\n` + s.mix.map((m, k) => m > 0 ? `• ${Math.round(m / sum * 100)} % ${S.ch[k].name}` : "").filter(Boolean).join("\n") + `\nIntensität ${s.intensity} %\n\nImport-Code:\n${code}`;
+  try { if (navigator.share) await navigator.share({ title: "Valora: " + s.name, text: txt }); else { await navigator.clipboard.writeText(txt); toast("Rezept kopiert"); } }
+  catch (e) { sheet(`<h3>Rezept teilen</h3><textarea readonly onclick="this.select()">${esc(txt)}</textarea><button class="btn" style="margin-top:10px" onclick="closeSheet()">Fertig</button>`); }
+}
+function importRecipe() {
+  sheet(`<h3>Rezept importieren</h3><div class="small muted" style="margin-bottom:8px">Füge den geteilten Text oder Code (VALORA1:…) ein.</div><textarea id="impTxt"></textarea>
+  <div class="btns" style="margin-top:10px"><button class="btn" onclick="closeSheet()">Abbrechen</button><button class="btn pri" onclick="doImport()">Importieren</button></div>`);
+}
+function doImport() {
+  const t = $("impTxt").value; const m = t.match(/VALORA1:([A-Za-z0-9_\-]+)/);
+  if (!m) { toast("Kein Valora-Code gefunden"); return; }
+  try {
+    const r = JSON.parse(unb64u(m[1])); const sc = parseScenes(S.scenes);
+    sc.push({ name: String(r.n).slice(0, 24), mix: (r.m || [25, 25, 25, 25]).slice(0, 4).map(Number), intensity: +r.i || 50, color: String(r.c || "FFB070") });
+    api("/api/scenes", { data: scenesToStr(sc) }); closeSheet();
+    const diff = (r.k || []).map((n, k) => n !== S.ch[k].name ? `${k + 1}: ${n} → ${S.ch[k].name}` : "").filter(Boolean);
+    toast(diff.length ? "Importiert – andere Kartuschen-Belegung!" : "Rezept importiert");
+  } catch (e) { toast("Code beschädigt"); }
+}
+
+/* Zeitpläne */
+function toggleSched(i) { const a = parseSched(S.sched); a[i].on = !a[i].on; api("/api/sched", { data: schedToStr(a) }); }
+function editSched(i) {
+  const a = parseSched(S.sched), sc = parseScenes(S.scenes);
+  const s = i >= 0 ? a[i] : { days: 31, start: "07:00", end: "08:30", scene: 0, intensity: 0, on: true };
+  window._sd = s.days;
+  sheet(`<h3>${i >= 0 ? "Zeitplan bearbeiten" : "Neuer Zeitplan"}</h3>
+   <div class="days" id="sdDays" style="margin-bottom:12px">${DAYS.map((d, k) => `<button class="${s.days & (1 << k) ? "on" : ""}" onclick="this.classList.toggle('on');window._sd^=${1 << k}">${d}</button>`).join("")}</div>
+   <div class="card" style="background:var(--card2)">
+    <div class="field"><label>Start</label><input type="time" id="sdS" value="${s.start}"></div>
+    <div class="field"><label>Ende</label><input type="time" id="sdE" value="${s.end}"></div>
+    <div class="field"><label>Szene</label><select id="sdSc"><option value="-1">Aktuelle Mischung</option>${sc.map((x, k) => `<option value="${k}" ${s.scene === k ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></div>
+    <div class="field"><label>Intensität</label><select id="sdIn"><option value="0">aus Szene</option>${[20, 30, 40, 50, 60, 70, 80, 100].map(v => `<option ${s.intensity === v ? "selected" : ""}>${v}</option>`).join("")}</select></div>
+   </div>
+   <div class="btns">${i >= 0 ? `<button class="btn red" onclick="delSched(${i})">Löschen</button>` : `<button class="btn" onclick="closeSheet()">Abbrechen</button>`}<button class="btn pri" onclick="saveSched(${i})">Sichern</button></div>`);
+}
+function saveSched(i) {
+  const a = parseSched(S.sched);
+  const s = { days: window._sd, start: $("sdS").value || "07:00", end: $("sdE").value || "08:00", scene: +$("sdSc").value, intensity: +$("sdIn").value, on: true };
+  if (!s.days) { toast("Mindestens einen Tag wählen"); return; }
+  if (i >= 0) a[i] = s; else a.push(s);
+  if (a.length > 12) { toast("Maximal 12 Zeitpläne"); return; }
+  api("/api/sched", { data: schedToStr(a) }); closeSheet(); toast("Zeitplan gesichert");
+}
+function delSched(i) { const a = parseSched(S.sched); a.splice(i, 1); api("/api/sched", { data: schedToStr(a) }); closeSheet(); }
+
+/* Kartuschen & Kalibrierung */
+function chSet(i, p) { p.ch = i; api("/api/channel", p); }
+function testCh(i, sec) { api("/api/test", { ch: i, sec }); toast(S.ch[i].name + ": Pumpe läuft " + sec + " s"); }
+function refill(i) { if (confirm(S.ch[i].name + " als voll markieren?")) { api("/api/refill", { ch: i }); toast("Füllstand zurückgesetzt"); } }
+let cal = null;
+function openCalib() {
+  sheet(`<h3>Pumpen-Kalibrierung</h3>
+   <div class="small muted" style="margin-bottom:10px">Ermittelt den echten Verbrauch einer Kartusche (ml/h). Du brauchst eine Feinwaage (0,01 g).</div>
+   <div class="card" style="background:var(--card2)">
+     <div class="field"><label>Kartusche</label><select id="calCh">${S.ch.map((c, i) => `<option value="${i}">${i + 1} · ${esc(c.name)}</option>`).join("")}</select></div>
+     <div class="field"><label>Dauer</label><select id="calMin"><option value="5">5 min</option><option value="10" selected>10 min</option></select></div>
+     <div class="field"><label>Gewicht vorher (g)</label><input type="number" step="0.01" id="calW0" placeholder="z. B. 41.37"></div>
+   </div>
+   <div class="small muted" id="calStat" style="margin:8px 2px">1. Flasche mit Kopf wiegen, Wert eintragen, Start drücken.</div>
+   <div class="card" style="background:var(--card2);display:none" id="calAfter"><div class="field"><label>Gewicht nachher (g)</label><input type="number" step="0.01" id="calW1"></div><div class="field"><label>Dichte (g/ml)</label><input type="number" step="0.01" id="calRho" value="0.90"></div></div>
+   <div class="btns"><button class="btn" onclick="stopCalib()">Abbrechen</button><button class="btn pri" id="calBtn" onclick="startCalib()">Start</button></div>`);
+}
+function startCalib() {
+  const ch = +$("calCh").value, min = +$("calMin").value, w0 = parseFloat($("calW0").value);
+  if (!(w0 > 0)) { toast("Gewicht vorher eintragen"); return; }
+  cal = { ch, min, w0, end: Date.now() + min * 60000 };
+  api("/api/test", { ch, sec: min * 60 });
+  $("calBtn").textContent = "Läuft …"; $("calBtn").onclick = null;
+  const tick = () => {
+    if (!cal) return;
+    const left = Math.max(0, Math.round((cal.end - Date.now()) / 1000));
+    $("calStat").textContent = left > 0 ? `2. Pumpe läuft – noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} min. Display nicht sperren.` : "3. Fertig! Flasche erneut wiegen und Wert eintragen.";
+    if (left > 0) setTimeout(tick, 1000);
+    else { $("calAfter").style.display = "block"; $("calBtn").textContent = "Übernehmen"; $("calBtn").onclick = finishCalib; }
+  };
+  tick();
+}
+function finishCalib() {
+  const w1 = parseFloat($("calW1").value), rho = parseFloat($("calRho").value) || 0.9;
+  if (!(w1 > 0) || w1 >= cal.w0) { toast("Gewicht nachher prüfen"); return; }
+  const ml = (cal.w0 - w1) / rho, flow = ml / (cal.min / 60);
+  chSet(cal.ch, { flow: flow.toFixed(2) }); toast(`Kalibriert: ${flow.toFixed(2)} ml/h`); cal = null; closeSheet();
+}
+function stopCalib() { if (cal) api("/api/test", { ch: -1 }); cal = null; closeSheet(); }
+
+/* Netzwerk */
+function saveMqtt() {
+  const p = { en: $("mEn").classList.contains("on") ? 1 : 0, host: $("mHost").value.trim(), port: $("mPort").value || 1883, user: $("mUser").value.trim() };
+  if ($("mPass").value) p.pass = $("mPass").value; else p.pass = "********";
+  api("/api/mqtt", p); toast("Gespeichert – Gerät startet neu");
+}
+function saveWifi() {
+  const ssid = $("wSsid").value.trim(); if (!ssid) { toast("SSID eingeben"); return; }
+  const host = ($("wHost").value.trim() || "valora").toLowerCase().replace(/[^a-z0-9-]/g, "");
+  api("/api/wifi", { ssid, pass: $("wPass").value, host });
+  sheet(`<h3>WLAN gespeichert</h3><div class="muted">Valora startet neu und verbindet sich mit „${esc(ssid)}“. Verbinde dein iPhone wieder mit deinem WLAN und öffne:</div><div class="card" style="background:var(--card2);margin-top:12px;font-size:20px;text-align:center"><b>http://${esc(host)}.local</b></div><div class="small muted">Tipp: In Safari „Teilen → Zum Home-Bildschirm“ – dann startet Valora wie eine App.</div>`);
+}
+function restartDev() { if (confirm("Gerät neu starten?")) { api("/api/restart", {}); toast("Neustart …"); } }
+
+/* Mehrere Geräte */
+function openDevices() {
+  sheet(`<h3>Geräte &amp; Räume</h3><div style="display:grid;gap:8px">${devices.map((d, i) => `<div class="card row" style="background:var(--card2);margin:0"><div class="grow" onclick="switchDev(${i})"><b>${esc(d.name)}</b><div class="small muted">${d.host ? esc(d.host) : "dieses Gerät"}${i === curDev ? " · verbunden" : ""}</div></div>${i > 0 ? `<button class="chip" onclick="rmDev(${i})">Entfernen</button>` : ""}</div>`).join("")}</div>
+  <h2>Gerät hinzufügen</h2><div class="card" style="background:var(--card2)"><div class="field"><label>Name</label><input type="text" id="ndName" placeholder="Schlafzimmer"></div><div class="field"><label>Adresse</label><input type="text" id="ndHost" placeholder="valora-2.local" autocapitalize="off"></div></div>
+  <button class="btn pri" onclick="addDev()">Hinzufügen</button>`);
+}
+function addDev() { const host = $("ndHost").value.trim().replace(/^https?:\/\//, "").replace(/\/$/, ""); if (!host) return; devices.push({ name: $("ndName").value.trim() || host, host }); LS.set("devices", devices); switchDev(devices.length - 1); }
+function rmDev(i) { devices.splice(i, 1); if (curDev >= devices.length) curDev = 0; LS.set("devices", devices); LS.set("curDev", curDev); openDevices(); }
+function switchDev(i) {
+  curDev = i; LS.set("curDev", i); closeSheet(); okOnce = false; fails = 0; demo = false; $("demoBanner").style.display = "none";
+  ["mixers", "chCfg"].forEach(id => $(id).innerHTML = ""); $("mHost")._init = 0; poll();
+}
+
+/* ================= Demo-Simulation ================= */
+const Demo = (() => {
+  const st = {
+    fw: "0.3.0-demo", id: "valora_demo", name: "Valora", room: "Wohnzimmer", host: "valora", power: true, intensity: 55, mix: [50, 40, 10, 0], scene: 0,
+    cycle: 30, maxduty: 20, quiet: false, fan: 55, led: { on: true, bri: 40, color: "FFB070", auto: true, fx: 0, spd: 50 }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
+    rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "mqtt", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
+    ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
+    { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
+    active: -1, test: -1, testLeft: 0, uptime: 93784, detect: "manual",
+    scenes: "Morning Breeze|50,40,10,0|55|FFE2A8",
+    sched: "31,06:30,08:00,0,0,1;127,19:30,22:00,2,40,1"
+  };
+  let t0 = Date.now(), timerEnd = 0, boostEnd = 0, boostSaved = -1, testEnd = 0;
+  function tick() {
+    const now = Date.now(); const d = new Date(); st.time = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+    st.uptime = 93784 + Math.floor((now - t0) / 1000);
+    st.timer = timerEnd ? Math.max(0, Math.round((timerEnd - now) / 1000)) : 0; if (timerEnd && !st.timer) { timerEnd = 0; st.power = false; }
+    st.boost = boostEnd ? Math.max(0, Math.round((boostEnd - now) / 1000)) : 0; if (boostEnd && !st.boost) { boostEnd = 0; st.intensity = boostSaved; boostSaved = -1; }
+    if (testEnd && now > testEnd) { testEnd = 0; st.test = -1; }
+    st.testLeft = testEnd ? Math.round((testEnd - now) / 1000) : 0;
+    if (st.power && st.test < 0) { const ph = Math.floor(now / 2500) % 6; const act = st.mix.map((m, i) => m > 0 ? i : -1).filter(i => i >= 0); st.active = ph < act.length ? act[ph] : -1; } else st.active = st.test;
+    st.ch.forEach((c, i) => { if (st.active === i) c.used = Math.min(c.cap, c.used + 0.002); c.level = Math.max(0, (c.cap - c.used) / c.cap * 100); });
+    st.touch = st.touch.map(() => Math.round((Math.random() - 0.5) * 10) / 10);
+    return JSON.parse(JSON.stringify(st));
+  }
+  function handle(path, p) {
+    if (path === "/api/set") {
+      for (const k in p) {
+        const v = String(p[k]);
+        if (k === "power") st.power = v === "1"; else if (k === "intensity") st.intensity = +v;
+        else if (k === "mix") { st.mix = v.split(",").map(Number); st.scene = -1; }
+        else if (k === "scene") { const s = parseScenes(st.scenes)[+v]; if (s) { st.mix = s.mix; st.intensity = s.intensity; st.led.color = s.color; st.led.auto = false; st.scene = +v; } }
+        else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
+        else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
+        else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
+        else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
+      }
+    } else if (path === "/api/scenes") st.scenes = p.data;
+    else if (path === "/api/sched") st.sched = p.data;
+    else if (path === "/api/channel") { const c = st.ch[+p.ch]; if (p.name) c.name = p.name; if (p.color) c.color = p.color.toUpperCase(); if (p.cap) c.cap = +p.cap; if (p.flow) c.flow = +p.flow; if (p.str) c.str = +p.str; if (p.scent !== undefined) c.scent = p.scent; }
+    else if (path === "/api/refill") st.ch[+p.ch].used = 0;
+    else if (path === "/api/test") { if (+p.ch >= 0) { st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
+    else if (path === "/api/mqtt") { st.mqtt.en = p.en == 1; st.mqtt.host = p.host; st.mqtt.port = +p.port; st.mqtt.user = p.user; }
+    else if (path === "/api/wifi") { st.ssid = p.ssid; st.host = p.host; }
+    else if (path === "/api/update/check") { st.upd = { latest: "0.3.7", notes: "Demo: neue Lichteffekte", state: "available" }; }
+    else if (path === "/api/update/install") { st.upd.state = "downloading"; }
+    return tick();
+  }
+  return { state: tick, handle };
+})();
+
+/* Start */
+if (!sameOrigin && !devices[curDev].host) enterDemo();
+poll();
+</script>
+</body>
+</html>

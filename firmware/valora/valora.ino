@@ -1,0 +1,865 @@
+// ============================================================
+//  VALORA – Smart Scent Mixer · Prototyp v0.1
+//  4 Kanäle Kaltvernebelung (Venturi), zeitbasierte Mischdosierung,
+//  Web-App (http://valora.local), Home Assistant via MQTT-Discovery.
+//
+//  Bibliotheken (Arduino Bibliotheksverwalter):
+//    - Adafruit NeoPixel   (Adafruit)
+//    - PubSubClient        (Nick O'Leary)
+//  Board-Einstellungen: ESP32S3 Dev Module, USB CDC On Boot: Enabled,
+//    Flash Size passend, Partition Scheme: "Default 4MB with spiffs" o. größer.
+// ============================================================
+#include <WiFi.h>
+#include <WebServer.h>
+#include <ESPmDNS.h>
+#include <DNSServer.h>
+#include <Preferences.h>
+#include <ArduinoOTA.h>
+#include <time.h>
+#include <Adafruit_NeoPixel.h>
+#include <PubSubClient.h>
+#include <Update.h>
+#include <HTTPClient.h>
+#include <HTTPUpdate.h>
+#include <WiFiClientSecure.h>
+#include "config.h"
+#include "app_html.h"
+
+// ---------------------------------------------------------------- Zustand
+struct Channel {
+  String name;
+  uint32_t color;     // 0xRRGGBB für App/LED
+  float capMl;        // Flascheninhalt (ml)
+  float flowMlH;      // Verbrauch bei Dauerbetrieb Pumpe (ml/h) – kalibrierbar
+  float strength;     // Duftstärke-Faktor (1.0 = normal, 2.0 = doppelt so stark)
+  float usedMl;       // verbraucht seit "Nachgefüllt"
+  float mix;          // Anteil 0..100
+  String scent;       // Duft-ID im Platz (z. B. "citrus"), "" = leer – manuell oder per Erkennung gesetzt
+};
+Channel ch[4];
+
+bool     power = false;
+int      intensity = 50;       // 0..100
+int      cycleSec = 30;        // Dosierzyklus
+int      maxDutyPct = 20;      // max. Pumpen-Einschaltdauer bei 100 % Intensität
+bool     quiet = false;
+int      fanSpeed = 55;        // %
+bool     ledOn = true;
+int      ledBri = 40;          // %
+int      ledFx = 0;            // 0 statisch, 1 atmen, 2 farbwechsel, 3 regenbogen, 4 umlauf, 5 funkeln, 6 duftfluss
+int      ledSpd = 50;          // Tempo 1..100
+int      ledN = LED_COUNT;     // tatsächliche Zahl der Halo-LEDs (in der App einstellbar)
+uint32_t ledColor = 0xFFB070;
+bool     ledAuto = true;       // Farbe folgt Duftmischung
+bool     logoOn = true;        // beleuchteter Schriftzug
+bool     statusLed = false;
+String   otaPw = OTA_PASSWORD;      // Update-Passwort (in der App änderbar)
+// Cloud-Update (GitHub Releases)
+String   updLatest = "", updNotes = "", updState = "idle";
+uint32_t updLastCheck = 0; bool updCheckReq = false, updInstallReq = false;
+bool verNewer(const String &a, const String &b);    // kleine RGB-LED auf dem ESP-Board (aus = dunkel)
+int      logoBri = 50;         // %
+int      touchTh = 6;          // % Änderung zum Auslösen
+String   devName = "Valora", room = "Wohnzimmer", hostName = DEFAULT_HOST;
+String   scenesStr, schedStr;
+int      activeScene = -1;
+uint32_t timerOffAt = 0;       // millis, 0 = aus
+uint32_t boostUntil = 0; int boostSaved = -1;
+
+String wifiSsid, wifiPass;
+bool   mqttEn = false; String mqttHost, mqttUser, mqttPass; int mqttPort = 1883;
+
+// Dosier-Statemachine
+enum DoseState { D_IDLE, D_NEXT, D_PULSE, D_GAP };
+DoseState dState = D_IDLE;
+float acc[4] = {0, 0, 0, 0};
+float pulseDur[4] = {0, 0, 0, 0};
+int   seqIdx = 0, curCh = -1;
+uint32_t cycleStart = 0, phaseEnd = 0, lastPulseEnd = 0, pulseStart = 0;
+int   testCh = -1; uint32_t testEnd = 0, testStart = 0;
+
+// Infrastruktur
+WebServer server(80);
+DNSServer dns;
+Preferences prefs;
+WiFiClient netClient;
+PubSubClient mqtt(netClient);
+Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
+Adafruit_NeoPixel logo(LOGO_COUNT, LOGO_PIN, NEO_GRB + NEO_KHZ800);
+bool apMode = false;
+String devId;
+bool dirty = false; uint32_t dirtyAt = 0;
+bool usageDirty = false; uint32_t lastUsageSave = 0;
+bool mqttStateDirty = true, mqttDiscoveryDirty = true;
+uint32_t lastMqttTry = 0, lastMqttState = 0;
+uint32_t ledFlashUntil = 0;
+bool ledDirty = true;
+
+// ---------------------------------------------------------------- Helfer
+String hex6(uint32_t c) { char b[8]; snprintf(b, sizeof(b), "%06X", (unsigned)(c & 0xFFFFFF)); return String(b); }
+uint32_t parseHex(const String &s) { String t = s; t.replace("#", ""); return (uint32_t)strtoul(t.c_str(), nullptr, 16) & 0xFFFFFF; }
+String jsonEsc(const String &s) {
+  String o; o.reserve(s.length() + 8);
+  for (size_t i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '"' || c == '\\') { o += '\\'; o += c; }
+    else if (c == '\n') o += "\\n";
+    else if (c == '\r') {}
+    else if ((uint8_t)c < 0x20) o += ' ';
+    else o += c;
+  }
+  return o;
+}
+String clean(String s, int maxLen = 24) { s.replace("|", "/"); s.replace("\n", " "); s.replace(";", ","); s.trim(); if ((int)s.length() > maxLen) s = s.substring(0, maxLen); return s; }
+float levelPct(int i) { if (ch[i].capMl <= 0) return 0; float l = 100.0f * (ch[i].capMl - ch[i].usedMl) / ch[i].capMl; return l < 0 ? 0 : (l > 100 ? 100 : l); }
+void markDirty() { dirty = true; dirtyAt = millis(); mqttStateDirty = true; ledDirty = true; }
+
+// ---------------------------------------------------------------- Persistenz
+void loadPrefs() {
+  prefs.begin("valora", true);
+  const char *defN[4] = {"Zitrus", "Meeresbrise", "Lavendel", "Zedernholz"};
+  const uint32_t defC[4] = {0xF5B83D, 0x4FA3D9, 0x9B7FD1, 0x9C6B3E};
+  const float defM[4] = {40, 35, 10, 15};
+  const char *defS[4] = {"citrus", "ocean", "lavender", "cedar"};
+  for (int i = 0; i < 4; i++) {
+    String k = String(i);
+    ch[i].name = prefs.getString(("n" + k).c_str(), defN[i]);
+    ch[i].color = prefs.getUInt(("c" + k).c_str(), defC[i]);
+    ch[i].capMl = prefs.getFloat(("cap" + k).c_str(), 20.0f);
+    ch[i].flowMlH = prefs.getFloat(("fl" + k).c_str(), 2.0f);
+    ch[i].strength = prefs.getFloat(("st" + k).c_str(), 1.0f);
+    ch[i].usedMl = prefs.getFloat(("u" + k).c_str(), 0.0f);
+    ch[i].mix = prefs.getFloat(("m" + k).c_str(), defM[i]);
+    ch[i].scent = prefs.getString(("sid" + k).c_str(), defS[i]);
+  }
+  power = prefs.getBool("pw", false);
+  intensity = prefs.getInt("in", 50);
+  cycleSec = prefs.getInt("cy", 30);
+  maxDutyPct = prefs.getInt("md", 20);
+  quiet = prefs.getBool("qt", false);
+  fanSpeed = prefs.getInt("fs", 55);
+  ledOn = prefs.getBool("lo", true);
+  ledBri = prefs.getInt("lb", 40);
+  ledColor = prefs.getUInt("lc", 0xFFB070);
+  ledAuto = prefs.getBool("la", true);
+  logoOn = prefs.getBool("go", true);
+  statusLed = prefs.getBool("sl", false);
+  otaPw = prefs.getString("op", OTA_PASSWORD);
+  logoBri = prefs.getInt("gb", 50);
+  touchTh = prefs.getInt("tt", 6);
+  ledN = constrain(prefs.getInt("ln", LED_COUNT), 1, 150);
+  ledFx = constrain(prefs.getInt("lx", 0), 0, 6); ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
+  devName = prefs.getString("dn", "Valora");
+  room = prefs.getString("rm", "Wohnzimmer");
+  hostName = prefs.getString("hn", DEFAULT_HOST);
+  activeScene = prefs.getInt("as", -1);
+  scenesStr = prefs.getString("sc",        // Standard-Szenen für Zitrus | Meer | Lavendel | Zeder (App gleicht die Liste an die Kartuschen an)
+    "Morning Breeze|50,40,10,0|55|FFE2A8\n"
+    "Tropical Escape|60,40,0,0|65|FFB347\n"
+    "Coastal Walk|10,55,0,35|50|8EC5E8\n"
+    "Focus|45,25,0,30|50|CFE8FF\n"
+    "Relax|0,0,70,30|40|B49CFF\n"
+    "Sleep|0,0,85,15|25|6E5BB5\n"
+    "Provence|25,0,60,15|50|C9A6FF\n"
+    "Forest Cabin|15,0,15,70|45|FF8A3D\n"
+    "Earl Grey|60,0,25,15|45|F2C27A\n"
+    "Fresh Linen|15,45,40,0|50|EAF4FF\n"
+    "Gentleman|30,0,20,50|50|D99A5B\n"
+    "Spa|0,50,35,15|45|9FE0D8");
+  schedStr = prefs.getString("sd", "");
+  wifiSsid = prefs.getString("ws", "");
+  wifiPass = prefs.getString("wp", "");
+  mqttEn = prefs.getBool("me", false);
+  mqttHost = prefs.getString("mh", "");
+  mqttPort = prefs.getInt("mp", 1883);
+  mqttUser = prefs.getString("mu", "");
+  mqttPass = prefs.getString("mw", "");
+  prefs.end();
+}
+
+void savePrefs() {
+  prefs.begin("valora", false);
+  for (int i = 0; i < 4; i++) {
+    String k = String(i);
+    prefs.putString(("n" + k).c_str(), ch[i].name);
+    prefs.putUInt(("c" + k).c_str(), ch[i].color);
+    prefs.putFloat(("cap" + k).c_str(), ch[i].capMl);
+    prefs.putFloat(("fl" + k).c_str(), ch[i].flowMlH);
+    prefs.putFloat(("st" + k).c_str(), ch[i].strength);
+    prefs.putFloat(("u" + k).c_str(), ch[i].usedMl);
+    prefs.putFloat(("m" + k).c_str(), ch[i].mix);
+    prefs.putString(("sid" + k).c_str(), ch[i].scent);
+  }
+  prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
+  prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
+  prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd);
+  prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
+  prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
+  prefs.end();
+  dirty = false; usageDirty = false; lastUsageSave = millis();
+}
+
+void saveUsageOnly() {
+  prefs.begin("valora", false);
+  for (int i = 0; i < 4; i++) prefs.putFloat(("u" + String(i)).c_str(), ch[i].usedMl);
+  prefs.end();
+  usageDirty = false; lastUsageSave = millis();
+}
+
+// ---------------------------------------------------------------- Aktoren
+void pumpWrite(int i, bool on) { ledcWrite(PUMP_PINS[i], on ? (quiet ? PUMP_QUIET_DUTY : 255) : 0); }
+void allPumpsOff() { for (int i = 0; i < 4; i++) pumpWrite(i, false); curCh = -1; }
+void fanWrite(bool on, int pct) {
+#if FAN_2PIN
+  ledcWrite(FAN_PWR_PIN, on ? map(constrain(pct, 20, 100), 0, 100, 0, 255) : 0);
+  return;
+#endif
+  digitalWrite(FAN_PWR_PIN, on ? HIGH : LOW);
+  int d = on ? map(constrain(pct, 0, 100), 0, 100, 0, 255) : 0;
+#if FAN_PWM_INVERT
+  d = 255 - d;
+#endif
+  ledcWrite(FAN_PWM_PIN, d);
+}
+
+// ---------------------------------------------------------------- Szenen
+int sceneCount() { if (scenesStr.length() == 0) return 0; int n = 1; for (size_t i = 0; i < scenesStr.length(); i++) if (scenesStr[i] == '\n') n++; return n; }
+String sceneLine(int idx) {
+  int start = 0;
+  for (int i = 0; i < idx; i++) { start = scenesStr.indexOf('\n', start); if (start < 0) return ""; start++; }
+  int end = scenesStr.indexOf('\n', start); if (end < 0) end = scenesStr.length();
+  return scenesStr.substring(start, end);
+}
+String sceneName(int idx) { String l = sceneLine(idx); int p = l.indexOf('|'); return p < 0 ? l : l.substring(0, p); }
+bool applyScene(int idx) {
+  String l = sceneLine(idx); if (l.length() == 0) return false;
+  int p1 = l.indexOf('|'), p2 = l.indexOf('|', p1 + 1), p3 = l.indexOf('|', p2 + 1);
+  if (p1 < 0 || p2 < 0) return false;
+  String mix = l.substring(p1 + 1, p2);
+  int s = 0;
+  for (int i = 0; i < 4; i++) {
+    if (s < 0) { ch[i].mix = 0; continue; }
+    int c = mix.indexOf(',', s);
+    String v = c < 0 ? mix.substring(s) : mix.substring(s, c);
+    ch[i].mix = constrain(v.toFloat(), 0, 100);
+    s = c < 0 ? -1 : c + 1;
+  }
+  String in = p3 < 0 ? l.substring(p2 + 1) : l.substring(p2 + 1, p3);
+  if (in.toInt() > 0) intensity = constrain(in.toInt(), 1, 100);
+  if (p3 > 0) { ledColor = parseHex(l.substring(p3 + 1)); ledAuto = false; }   // Szene bringt ihr Licht mit
+  activeScene = idx;
+  markDirty();
+  return true;
+}
+
+// ---------------------------------------------------------------- Dosierung
+void computeCycle() {
+  float budget = cycleSec * (maxDutyPct / 100.0f) * (intensity / 100.0f);
+  float w[4], ws = 0;
+  for (int i = 0; i < 4; i++) {
+    bool empty = levelPct(i) <= 0.5f;
+    w[i] = (ch[i].mix > 0 && !empty) ? ch[i].mix / (max(ch[i].strength, 0.05f) * max(ch[i].flowMlH, 0.05f)) : 0;
+    ws += w[i];
+  }
+  for (int i = 0; i < 4; i++) {
+    float t = ws > 0 ? budget * w[i] / ws : 0;
+    acc[i] = min(acc[i] + t, (float)cycleSec * 0.8f);
+    if (acc[i] >= MIN_PULSE_S) { pulseDur[i] = min(acc[i], cycleSec * 0.6f); acc[i] -= pulseDur[i]; }
+    else pulseDur[i] = 0;
+  }
+}
+
+void stopDosing() { allPumpsOff(); dState = D_IDLE; }
+
+void doseLoop() {
+  uint32_t now = millis();
+  // Testlauf / Kalibrierung hat Vorrang
+  if (testCh >= 0) {
+    if (curCh != testCh) { allPumpsOff(); pumpWrite(testCh, true); curCh = testCh; }
+    if ((int32_t)(now - testEnd) >= 0) {
+      ch[testCh].usedMl += (now - testStart) / 3600000.0f * ch[testCh].flowMlH;
+      usageDirty = true; mqttStateDirty = true;
+      allPumpsOff(); testCh = -1; lastPulseEnd = now;
+    }
+    fanWrite(true, fanSpeed);
+    return;
+  }
+  if (!power) {
+    if (dState != D_IDLE || curCh >= 0) stopDosing();
+    fanWrite(now - lastPulseEnd < FAN_OVERRUN_MS, fanSpeed);
+    return;
+  }
+  switch (dState) {
+    case D_IDLE:
+      if (now - cycleStart >= (uint32_t)cycleSec * 1000UL) { cycleStart = now; computeCycle(); seqIdx = 0; dState = D_NEXT; }
+      break;
+    case D_NEXT: {
+      int i = seqIdx; while (i < 4 && pulseDur[i] <= 0) i++;
+      if (i >= 4) { dState = D_IDLE; break; }
+      curCh = i; pumpWrite(i, true); pulseStart = now;
+      phaseEnd = now + (uint32_t)(pulseDur[i] * 1000.0f); dState = D_PULSE; break;
+    }
+    case D_PULSE:
+      if ((int32_t)(now - phaseEnd) >= 0) {
+        pumpWrite(curCh, false);
+        ch[curCh].usedMl += (now - pulseStart) / 3600000.0f * ch[curCh].flowMlH;
+        usageDirty = true; mqttStateDirty = true;
+        seqIdx = curCh + 1; curCh = -1; lastPulseEnd = now; phaseEnd = now + GAP_MS; dState = D_GAP;
+      }
+      break;
+    case D_GAP:
+      if ((int32_t)(now - phaseEnd) >= 0) dState = D_NEXT;
+      break;
+  }
+  fanWrite(curCh >= 0 || (now - lastPulseEnd) < FAN_OVERRUN_MS, fanSpeed);
+}
+
+void setPower(bool on) {
+  if (on == power) return;
+  power = on;
+  if (on) { cycleStart = millis() - (uint32_t)cycleSec * 1000UL; dState = D_IDLE; }
+  else { stopDosing(); timerOffAt = 0; if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } }
+  markDirty();
+}
+
+// ---------------------------------------------------------------- LED
+uint32_t mixColor() {
+  float r = 0, g = 0, b = 0, s = 0;
+  for (int i = 0; i < 4; i++) { float m = ch[i].mix; r += m * ((ch[i].color >> 16) & 255); g += m * ((ch[i].color >> 8) & 255); b += m * (ch[i].color & 255); s += m; }
+  if (s <= 0) return 0xFFB070;
+  return ((uint32_t)(r / s) << 16) | ((uint32_t)(g / s) << 8) | (uint32_t)(b / s);
+}
+// ---- Licht-Effekte (laufen mit ca. 40 Bildern/s)
+static float sparkle[150];
+uint32_t scaleCol(uint32_t c, float f) {
+  f = constrain(f, 0.0f, 1.0f);
+  return strip.Color((uint8_t)(((c >> 16) & 255) * f), (uint8_t)(((c >> 8) & 255) * f), (uint8_t)((c & 255) * f));
+}
+uint32_t lerpCol(uint32_t a, uint32_t b, float t) {
+  int r = ((a >> 16) & 255) + (int)((((int)((b >> 16) & 255)) - (int)((a >> 16) & 255)) * t);
+  int g = ((a >> 8) & 255) + (int)((((int)((b >> 8) & 255)) - (int)((a >> 8) & 255)) * t);
+  int bl = (a & 255) + (int)((((int)(b & 255)) - (int)(a & 255)) * t);
+  return ((uint32_t)r << 16) | ((uint32_t)g << 8) | (uint32_t)bl;
+}
+void ledEffect(uint32_t c, uint8_t b8, uint32_t now) {
+  static uint32_t last = 0;
+  if (now - last < 25) return;
+  last = now;
+  if (c == 0) c = 0xFFB070;
+  float t = now / 1000.0f * (0.15f + ledSpd / 30.0f);          // Tempo
+  int n = ledN;
+  strip.setBrightness(b8);
+  switch (ledFx) {
+    case 1: {                                                   // Atmen
+      float f = 0.15f + 0.85f * (0.5f + 0.5f * sinf(t * 1.6f));
+      strip.fill(scaleCol(c, f * f));
+    } break;
+    case 2:                                                     // Farbwechsel: alle gleich, Farbe wandert
+      strip.fill(strip.gamma32(strip.ColorHSV((uint16_t)(t * 3000.0f))));
+      break;
+    case 3:                                                     // Regenbogen, läuft um
+      strip.rainbow((uint16_t)(t * 6000.0f), 1, 255, 255, true);
+      break;
+    case 4: {                                                   // Umlauf: Komet mit Schweif
+      float head = fmodf(t * n / 4.0f, (float)n);
+      for (int i = 0; i < n; i++) {
+        float d = fmodf(head - i + n, (float)n);
+        float f = d < 10 ? powf(1.0f - d / 10.0f, 2.0f) : 0.0f;
+        strip.setPixelColor(i, scaleCol(c, 0.06f + 0.94f * f));
+      }
+    } break;
+    case 5: {                                                   // Funkeln
+      for (int i = 0; i < n && i < 150; i++) {
+        sparkle[i] *= 0.90f;
+        if (random(1000) < 3 + ledSpd / 8) sparkle[i] = 1.0f;
+        uint32_t base = scaleCol(c, 0.18f);
+        strip.setPixelColor(i, lerpCol(base, 0xFFFFFF, sparkle[i] * 0.85f));
+      }
+    } break;
+    case 6: {                                                   // Duftfluss: Farben der aktiven Düfte fließen ums Halo
+      uint32_t cols[4]; int k = 0;
+      for (int j = 0; j < 4; j++) if (ch[j].mix > 0.01f) cols[k++] = ch[j].color;
+      if (k == 0) { cols[0] = c; k = 1; }
+      if (k == 1) { cols[1] = scaleCol(cols[0], 0.35f); k = 2; }
+      for (int i = 0; i < n; i++) {
+        float p = fmodf((float)i / n + t * 0.05f, 1.0f) * k;
+        int a = (int)p; float fr = p - a; fr = fr * fr * (3 - 2 * fr);
+        strip.setPixelColor(i, lerpCol(cols[a % k], cols[(a + 1) % k], fr));
+      }
+    } break;
+  }
+  strip.show();
+}
+void ledUpdate() {
+  static uint32_t lastShown = 0xFFFFFFFF;
+  uint32_t now = millis();
+  bool flash = now < ledFlashUntil;
+  uint32_t c = 0; int bri = 0;
+  if (ledOn || flash) {
+    c = (ledAuto && power) ? mixColor() : ledColor;
+    bri = flash ? max(ledBri + 35, 60) : ledBri;
+    if (!power && ledAuto && !flash) bri = ledBri / 2;   // gedimmt im Standby
+  }
+  uint8_t b8 = (uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI);
+  if (ledFx && ledOn && !flash) { ledEffect(c, b8, now); return; }
+  uint32_t key = (c << 8) ^ b8;
+  static uint32_t lastShowMs = 0;
+  if (!ledDirty && key == lastShown && !flash && now - lastShowMs < 1000) return;   // jede Sekunde auffrischen (robust bei Wacklern)
+  lastShowMs = now;
+  strip.setBrightness(b8);
+  strip.fill(strip.Color((c >> 16) & 255, (c >> 8) & 255, c & 255));
+  strip.show();
+  lastShown = key; ledDirty = flash;
+}
+void logoUpdate() {
+  static int lastKey = -1;
+  int bri = logoOn ? (power ? logoBri : logoBri / 3) : 0;   // im Standby gedimmt
+  int key = bri;
+  static uint32_t lastLogoMs = 0;
+  if (key == lastKey && millis() - lastLogoMs < 1000) return;
+  lastLogoMs = millis();
+  logo.setBrightness((uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI));
+  logo.fill(logo.Color((LOGO_COLOR >> 16) & 255, (LOGO_COLOR >> 8) & 255, LOGO_COLOR & 255));
+  logo.show();
+  lastKey = key;
+}
+void ledFlash(uint16_t ms) { ledFlashUntil = millis() + ms; ledDirty = true; }
+
+// ---------------------------------------------------------------- Touch
+float tBase[3]; bool tDown[3] = {0, 0, 0}; uint8_t tCnt[3] = {0, 0, 0};
+uint32_t tStart[3] = {0, 0, 0}; bool tLongFired[3] = {0, 0, 0}; uint32_t tRaw[3] = {0, 0, 0};
+void touchInit() {
+  for (int p = 0; p < 3; p++) { float s = 0; for (int k = 0; k < 16; k++) { s += touchRead(TOUCH_PINS[p]); delay(5); } tBase[p] = s / 16; }
+}
+void onTouch(int pad, bool longPress) {
+  ledFlash(180);
+  if (pad == 1) {
+    if (longPress) { int n = sceneCount(); if (n > 0) { applyScene((activeScene + 1) % n); setPower(true); } }
+    else setPower(!power);
+  } else if (pad == 0) {
+    if (longPress) { ledOn = !ledOn; markDirty(); }
+    else { intensity = max(10, intensity - 10); if (!power) setPower(true); markDirty(); }
+  } else {
+    if (longPress) { if (boostSaved < 0) boostSaved = intensity; intensity = 100; boostUntil = millis() + 10UL * 60000UL; setPower(true); markDirty(); }
+    else { intensity = min(100, intensity + 10); if (!power) setPower(true); markDirty(); }
+  }
+}
+void touchLoop() {
+  static uint32_t last = 0; uint32_t now = millis();
+  if (now - last < 40) return;
+  last = now;
+  for (int p = 0; p < 3; p++) {
+    uint32_t v = touchRead(TOUCH_PINS[p]); tRaw[p] = v;
+    float d = fabsf((float)v - tBase[p]) / max(tBase[p], 1.0f) * 100.0f;
+    bool active = d > touchTh;
+    if (active) { if (tCnt[p] < 3) tCnt[p]++; } else { if (tCnt[p] > 0) tCnt[p]--; }
+    if (!tDown[p] && tCnt[p] >= 2) { tDown[p] = true; tStart[p] = now; tLongFired[p] = false; }
+    else if (tDown[p] && tCnt[p] == 0) {
+      tDown[p] = false;
+      if (!tLongFired[p] && now - tStart[p] < 700) onTouch(p, false);
+    }
+    if (tDown[p] && !tLongFired[p] && now - tStart[p] >= 900) { tLongFired[p] = true; onTouch(p, true); }
+    if (!tDown[p] && !active) tBase[p] = tBase[p] * 0.995f + v * 0.005f;   // Drift-Ausgleich
+    if (tDown[p] && now - tStart[p] > 15000) { tDown[p] = false; tCnt[p] = 0; tBase[p] = v; } // klemmt? neu kalibrieren
+  }
+}
+
+// ---------------------------------------------------------------- Zeitpläne
+void scheduleLoop() {
+  static int lastMin = -1;
+  struct tm t; if (!getLocalTime(&t, 0)) return;
+  if (t.tm_min == lastMin) return;
+  lastMin = t.tm_min;
+  int wd = (t.tm_wday + 6) % 7;  // Mo=0 .. So=6
+  int nowMin = t.tm_hour * 60 + t.tm_min;
+  int s = 0;
+  while (s < (int)schedStr.length()) {
+    int e = schedStr.indexOf(';', s); if (e < 0) e = schedStr.length();
+    String it = schedStr.substring(s, e); s = e + 1;
+    // days,HH:MM,HH:MM,scene,intensity,enabled
+    String parts[6]; int ps = 0;
+    for (int k = 0; k < 6; k++) { int c = it.indexOf(',', ps); parts[k] = c < 0 ? it.substring(ps) : it.substring(ps, c); ps = c < 0 ? it.length() : c + 1; }
+    int days = parts[0].toInt();
+    int st = parts[1].substring(0, 2).toInt() * 60 + parts[1].substring(3, 5).toInt();
+    int en = parts[2].substring(0, 2).toInt() * 60 + parts[2].substring(3, 5).toInt();
+    int sc = parts[3].length() ? parts[3].toInt() : -1;
+    int in = parts[4].toInt();
+    bool on = parts[5].length() == 0 || parts[5].toInt() != 0;
+    if (!on || !(days & (1 << wd))) continue;
+    if (nowMin == st) { if (sc >= 0) applyScene(sc); if (in > 0) intensity = in; setPower(true); markDirty(); }
+    if (nowMin == en && en != st) { setPower(false); }
+  }
+}
+
+// ---------------------------------------------------------------- Einstellungen (HTTP + MQTT)
+bool applySetting(const String &k, const String &v) {
+  if (k == "power") { if (v == "toggle") setPower(!power); else setPower(v == "1" || v == "ON" || v == "on" || v == "true"); return true; }
+  if (k == "intensity") { intensity = constrain(v.toInt(), 0, 100); boostSaved = -1; boostUntil = 0; markDirty(); return true; }
+  if (k.length() == 2 && k[0] == 'm' && k[1] >= '1' && k[1] <= '4') { ch[k[1] - '1'].mix = constrain(v.toFloat(), 0, 100); activeScene = -1; markDirty(); return true; }
+  if (k == "mix") { int s = 0; for (int i = 0; i < 4; i++) { int c = v.indexOf(',', s); ch[i].mix = constrain((c < 0 ? v.substring(s) : v.substring(s, c)).toFloat(), 0, 100); if (c < 0) break; s = c + 1; } activeScene = -1; markDirty(); return true; }
+  if (k == "scene") { return applyScene(v.toInt()); }
+  if (k == "scene_name") { for (int i = 0; i < sceneCount(); i++) if (sceneName(i) == v) return applyScene(i); return false; }
+  if (k == "cycle") { cycleSec = constrain(v.toInt(), 10, 300); markDirty(); return true; }
+  if (k == "maxduty") { maxDutyPct = constrain(v.toInt(), 2, 60); markDirty(); return true; }
+  if (k == "quiet") { quiet = v == "1" || v == "ON"; markDirty(); return true; }
+  if (k == "fan") { fanSpeed = constrain(v.toInt(), 20, 100); markDirty(); return true; }
+  if (k == "led") { ledOn = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
+  if (k == "ledbri") { ledBri = constrain(v.toInt(), 1, 100); ledOn = true; markDirty(); return true; }
+  if (k == "ledcolor") { ledColor = parseHex(v); ledAuto = false; ledOn = true; markDirty(); return true; }
+  if (k == "ledrgb") { int a = v.indexOf(','), b = v.indexOf(',', a + 1); if (a < 0 || b < 0) return false;
+    ledColor = ((uint32_t)constrain(v.substring(0, a).toInt(), 0, 255) << 16) | ((uint32_t)constrain(v.substring(a + 1, b).toInt(), 0, 255) << 8) | (uint32_t)constrain(v.substring(b + 1).toInt(), 0, 255);
+    ledAuto = false; ledOn = true; markDirty(); return true; }
+  if (k == "ledauto") { ledAuto = v == "1"; markDirty(); return true; }
+  if (k == "otapw") { int c = v.indexOf('|'); if (c < 0 || v.substring(0, c) != otaPw || v.length() - c - 1 < 4) return false; otaPw = v.substring(c + 1); markDirty(); return true; }
+  if (k == "statusled") { statusLed = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
+  if (k == "logo") { logoOn = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
+  if (k == "logobri") { logoBri = constrain(v.toInt(), 1, 100); logoOn = true; markDirty(); return true; }
+  if (k == "timer") { int m = v.toInt(); timerOffAt = m > 0 ? millis() + (uint32_t)m * 60000UL : 0; if (m > 0) setPower(true); mqttStateDirty = true; return true; }
+  if (k == "boost") { int m = v.toInt(); if (m > 0) { if (boostSaved < 0) boostSaved = intensity; intensity = 100; boostUntil = millis() + (uint32_t)m * 60000UL; setPower(true); } else if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } markDirty(); return true; }
+  if (k == "name") { devName = clean(v); markDirty(); mqttDiscoveryDirty = true; return true; }
+  if (k == "room") { room = clean(v); markDirty(); return true; }
+  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, 6); markDirty(); return true; }
+  if (k == "ledspd") { ledSpd = constrain(v.toInt(), 1, 100); markDirty(); return true; }
+  if (k == "ledn") { int n = constrain(v.toInt(), 1, 150); if (n != ledN) { strip.updateLength(150); strip.clear(); strip.show(); strip.updateLength(n); ledN = n; } markDirty(); return true; }
+  if (k == "touchth") { touchTh = constrain(v.toInt(), 1, 50); markDirty(); return true; }
+  return false;
+}
+
+// ---------------------------------------------------------------- JSON-Status
+String stateJson() {
+  String j; j.reserve(2600);
+  uint32_t now = millis();
+  j += "{\"fw\":\"" FW_VERSION "\",\"id\":\"" + devId + "\",\"name\":\"" + jsonEsc(devName) + "\",\"room\":\"" + jsonEsc(room) + "\",\"host\":\"" + jsonEsc(hostName) + "\"";
+  j += ",\"power\":" + String(power ? "true" : "false") + ",\"intensity\":" + String(intensity);
+  j += ",\"mix\":["; for (int i = 0; i < 4; i++) { if (i) j += ","; j += String(ch[i].mix, 1); } j += "]";
+  j += ",\"scene\":" + String(activeScene) + ",\"cycle\":" + String(cycleSec) + ",\"maxduty\":" + String(maxDutyPct);
+  j += ",\"quiet\":" + String(quiet ? "true" : "false") + ",\"fan\":" + String(fanSpeed);
+  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + "}";
+  j += ",\"logo\":{\"on\":" + String(logoOn ? "true" : "false") + ",\"bri\":" + String(logoBri) + "}";
+  j += ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - now) / 1000) : 0);
+  j += ",\"boost\":" + String(boostUntil && boostSaved >= 0 ? (int)((boostUntil - now) / 1000) : 0);
+  struct tm t; char tb[8] = "--:--"; if (getLocalTime(&t, 0)) strftime(tb, sizeof(tb), "%H:%M", &t);
+  j += ",\"time\":\"" + String(tb) + "\",\"ap\":" + String(apMode ? "true" : "false");
+  j += ",\"ip\":\"" + (apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",\"rssi\":" + String(apMode ? 0 : WiFi.RSSI());
+  j += ",\"ssid\":\"" + jsonEsc(wifiSsid) + "\"";
+  j += ",\"mqtt\":{\"en\":" + String(mqttEn ? "true" : "false") + ",\"host\":\"" + jsonEsc(mqttHost) + "\",\"port\":" + String(mqttPort) + ",\"user\":\"" + jsonEsc(mqttUser) + "\",\"connected\":" + String(mqtt.connected() ? "true" : "false") + "}";
+  j += ",\"upd\":{\"latest\":\"" + jsonEsc(updLatest) + "\",\"notes\":\"" + jsonEsc(updNotes) + "\",\"state\":\"" + jsonEsc(updState) + "\"}";
+  j += ",\"ledn\":" + String(ledN) + ",\"statusled\":" + String(statusLed ? "true" : "false");
+  j += ",\"touchth\":" + String(touchTh) + ",\"touch\":[";
+  for (int p = 0; p < 3; p++) { if (p) j += ","; j += String((float)tRaw[p] / max(tBase[p], 1.0f) * 100.0f - 100.0f, 1); } j += "]";
+  j += ",\"ch\":[";
+  for (int i = 0; i < 4; i++) {
+    if (i) j += ",";
+    j += "{\"name\":\"" + jsonEsc(ch[i].name) + "\",\"color\":\"" + hex6(ch[i].color) + "\",\"cap\":" + String(ch[i].capMl, 1) + ",\"flow\":" + String(ch[i].flowMlH, 2) + ",\"str\":" + String(ch[i].strength, 2) + ",\"used\":" + String(ch[i].usedMl, 2) + ",\"level\":" + String(levelPct(i), 1) + ",\"scent\":\"" + jsonEsc(ch[i].scent) + "\"}";
+  }
+  j += "],\"active\":" + String(curCh) + ",\"test\":" + String(testCh) + ",\"testLeft\":" + String(testCh >= 0 ? (int)((testEnd - now) / 1000) : 0);
+  j += ",\"uptime\":" + String(now / 1000) + ",\"detect\":\"" SCENT_DETECT "\"";
+  j += ",\"scenes\":\"" + jsonEsc(scenesStr) + "\",\"sched\":\"" + jsonEsc(schedStr) + "\"}";
+  return j;
+}
+
+// ---------------------------------------------------------------- HTTP
+bool otaOk = false;
+void cors() { server.sendHeader("Access-Control-Allow-Origin", "*"); server.sendHeader("Access-Control-Allow-Headers", "Content-Type"); server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS"); }
+void sendState() { cors(); server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", stateJson()); }
+void sendErr(const char *m) { cors(); server.send(400, "application/json", String("{\"error\":\"") + m + "\"}"); }
+
+void setupHttp() {
+  server.on("/", HTTP_GET, []() {
+    server.sendHeader("Content-Encoding", "gzip"); server.sendHeader("Cache-Control", "no-cache");
+    server.send_P(200, "text/html", (const char *)APP_HTML_GZ, APP_HTML_GZ_LEN);
+  });
+  server.on("/icon.png", HTTP_GET, []() { server.sendHeader("Cache-Control", "max-age=604800"); server.send_P(200, "image/png", (const char *)APP_ICON_PNG, APP_ICON_PNG_LEN); });
+  // Firmware-Update im Browser: valora.local/update (Passwort = OTA_PASSWORD)
+  server.on("/update", HTTP_GET, []() {
+    server.send(200, "text/html; charset=utf-8",
+      "<meta name=viewport content='width=device-width,initial-scale=1'><body style='font:17px -apple-system,sans-serif;padding:24px;max-width:460px;background:#111;color:#eee'>"
+      "<h2>Valora Firmware-Update</h2><p style='color:#aaa'>Aktuell: " FW_VERSION "</p>"
+      "<p>Datei (.bin)<br><input id=f type=file accept='.bin' style='margin:8px 0 16px'></p>"
+      "<p>Passwort<br><input id=p type=password style='width:100%;font-size:17px;padding:8px;margin:8px 0 16px'></p>"
+      "<button id=b style='width:100%;font-size:17px;padding:12px' onclick='go()'>Hochladen</button><p id=s></p>"
+      "<script>function go(){var f=document.getElementById('f').files[0],s=document.getElementById('s');if(!f){s.textContent='Bitte Datei wählen';return}"
+      "var d=new FormData();d.append('firmware',f);var x=new XMLHttpRequest();x.open('POST','/update?pw='+encodeURIComponent(document.getElementById('p').value));"
+      "x.upload.onprogress=function(e){s.textContent='Lädt… '+Math.round(e.loaded/e.total*100)+' %'};"
+      "x.onload=function(){s.textContent=x.responseText};x.onerror=function(){s.textContent='Verbindung unterbrochen'};x.send(d)}</script>");
+  });
+  server.on("/update", HTTP_POST, []() {
+    bool ok = otaOk && !Update.hasError();
+    server.send(ok ? 200 : 400, "text/plain; charset=utf-8", ok ? "Fertig! Valora startet neu \xe2\x80\x93 in 20 s neu laden." : (otaOk ? "Fehler beim Schreiben." : "Falsches Passwort."));
+    if (ok) { delay(800); ESP.restart(); }
+  }, []() {
+    HTTPUpload &up = server.upload();
+    if (up.status == UPLOAD_FILE_START) {
+      otaOk = server.arg("pw") == otaPw;
+      if (otaOk) { allPumpsOff(); otaOk = Update.begin(UPDATE_SIZE_UNKNOWN); }
+    } else if (up.status == UPLOAD_FILE_WRITE && otaOk) {
+      if (Update.write(up.buf, up.currentSize) != up.currentSize) otaOk = false;
+    } else if (up.status == UPLOAD_FILE_END && otaOk) {
+      otaOk = Update.end(true);
+    } else if (up.status == UPLOAD_FILE_ABORTED) { Update.abort(); otaOk = false; }
+  });
+  server.on("/api/update/check", HTTP_POST, []() { updCheckReq = true; updState = "checking"; sendState(); });
+  server.on("/api/update/install", HTTP_POST, []() { if (updLatest.length() && verNewer(updLatest, FW_VERSION)) { updInstallReq = true; updState = "downloading"; } sendState(); });
+  server.on("/api/state", HTTP_GET, sendState);
+  server.on("/api/set", HTTP_ANY, []() {
+    for (int i = 0; i < server.args(); i++) { String n = server.argName(i); if (n != "plain") applySetting(n, server.arg(i)); }
+    sendState();
+  });
+  server.on("/api/scenes", HTTP_POST, []() {
+    String d = server.arg("data"); d.replace("\r", ""); if (d.length() > 3000) return sendErr("zu lang");
+    scenesStr = d; if (activeScene >= sceneCount()) activeScene = -1; markDirty(); mqttDiscoveryDirty = true; sendState();
+  });
+  server.on("/api/sched", HTTP_POST, []() {
+    String d = server.arg("data"); if (d.length() > 1500) return sendErr("zu lang");
+    schedStr = d; markDirty(); sendState();
+  });
+  server.on("/api/channel", HTTP_POST, []() {
+    int i = server.arg("ch").toInt(); if (i < 0 || i > 3) return sendErr("ch");
+    if (server.hasArg("name")) { ch[i].name = clean(server.arg("name")); mqttDiscoveryDirty = true; }
+    if (server.hasArg("color")) ch[i].color = parseHex(server.arg("color"));
+    if (server.hasArg("cap")) ch[i].capMl = constrain(server.arg("cap").toFloat(), 1, 500);
+    if (server.hasArg("flow")) ch[i].flowMlH = constrain(server.arg("flow").toFloat(), 0.05, 50);
+    if (server.hasArg("str")) ch[i].strength = constrain(server.arg("str").toFloat(), 0.1, 5);
+    if (server.hasArg("scent")) { ch[i].scent = clean(server.arg("scent"), 16); mqttDiscoveryDirty = true; }
+    markDirty(); sendState();
+  });
+  server.on("/api/refill", HTTP_POST, []() { int i = server.arg("ch").toInt(); if (i < 0 || i > 3) return sendErr("ch"); ch[i].usedMl = 0; markDirty(); sendState(); });
+  server.on("/api/test", HTTP_POST, []() {
+    int i = server.arg("ch").toInt(); int s = constrain(server.arg("sec").toInt(), 1, MAX_TEST_S);
+    if (i < 0 || i > 3) { if (testCh >= 0) testEnd = millis(); return sendState(); }
+    if (testCh >= 0 && testCh != i) { ch[testCh].usedMl += (millis() - testStart) / 3600000.0f * ch[testCh].flowMlH; }
+    stopDosing(); testCh = i; testStart = millis(); testEnd = millis() + (uint32_t)s * 1000UL; sendState();
+  });
+  server.on("/wifi", HTTP_ANY, []() {
+    if (server.method() == HTTP_POST && server.arg("ssid").length()) {
+      prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass")); prefs.end();
+      server.send(200, "text/html; charset=utf-8", "<meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:24px'><h2>Gespeichert</h2>Valora startet neu. Verbinde dich wieder mit deinem WLAN und öffne <b>http://valora.local</b>");
+      delay(800); ESP.restart(); return;
+    }
+    String h = "<meta name=viewport content='width=device-width,initial-scale=1'><body style='font:18px sans-serif;padding:24px;max-width:420px'><h2>Valora WLAN</h2><form method=post action=/wifi>"
+               "Netzwerk (SSID)<br><input name=ssid value='" + wifiSsid + "' style='width:100%;font-size:18px;padding:8px;margin:6px 0 14px'><br>"
+               "Passwort<br><input name=pass type=password style='width:100%;font-size:18px;padding:8px;margin:6px 0 18px'><br>"
+               "<button style='width:100%;font-size:18px;padding:12px'>Speichern &amp; neu starten</button></form>";
+    server.send(200, "text/html; charset=utf-8", h);
+  });
+  server.on("/api/wifi", HTTP_POST, []() {
+    prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass"));
+    if (server.hasArg("host") && server.arg("host").length()) prefs.putString("hn", clean(server.arg("host"), 20));
+    prefs.end();
+    cors(); server.send(200, "application/json", "{\"ok\":true,\"restart\":true}"); delay(600); ESP.restart();
+  });
+  server.on("/api/mqtt", HTTP_POST, []() {
+    prefs.begin("valora", false); prefs.putBool("me", server.arg("en") == "1"); prefs.putString("mh", server.arg("host"));
+    prefs.putInt("mp", server.hasArg("port") ? server.arg("port").toInt() : 1883); prefs.putString("mu", server.arg("user"));
+    if (server.hasArg("pass") && server.arg("pass") != "********") prefs.putString("mw", server.arg("pass"));
+    prefs.end(); cors(); server.send(200, "application/json", "{\"ok\":true,\"restart\":true}"); delay(600); ESP.restart();
+  });
+  server.on("/api/restart", HTTP_POST, []() { savePrefs(); cors(); server.send(200, "application/json", "{\"ok\":true}"); delay(400); ESP.restart(); });
+  server.onNotFound([]() {
+    if (server.method() == HTTP_OPTIONS) { cors(); server.send(204); return; }
+    if (apMode) { server.sendHeader("Location", "http://192.168.4.1/"); server.send(302, "text/plain", ""); return; }
+    server.send(404, "text/plain", "not found");
+  });
+  server.begin();
+}
+
+// ---------------------------------------------------------------- MQTT / Home Assistant
+String baseT() { return "valora/" + devId; }
+String devJson() { return "\"dev\":{\"ids\":[\"" + devId + "\"],\"name\":\"" + jsonEsc(devName) + "\",\"mf\":\"Valora\",\"mdl\":\"Prototyp v0.1\",\"sw\":\"" FW_VERSION "\"},\"avty_t\":\"" + baseT() + "/status\""; }
+void pubCfg(const String &comp, const String &obj, const String &body) {
+  String topic = "homeassistant/" + comp + "/" + devId + "/" + obj + "/config";
+  String p = "{\"uniq_id\":\"" + devId + "_" + obj + "\",\"obj_id\":\"" + devId + "_" + obj + "\"," + body + "," + devJson() + "}";
+  mqtt.publish(topic.c_str(), p.c_str(), true);
+}
+void publishDiscovery() {
+  String t = baseT(), st = "\"stat_t\":\"" + t + "/state\"";
+  pubCfg("switch", "power", "\"name\":\"Duft\",\"ic\":\"mdi:scent\"," + st + ",\"val_tpl\":\"{{ value_json.power }}\",\"cmd_t\":\"" + t + "/set/power\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"stat_on\":\"ON\",\"stat_off\":\"OFF\"");
+  pubCfg("number", "intensity", "\"name\":\"Intensität\",\"ic\":\"mdi:weather-windy\"," + st + ",\"val_tpl\":\"{{ value_json.intensity }}\",\"cmd_t\":\"" + t + "/set/intensity\",\"min\":0,\"max\":100,\"step\":5,\"unit_of_meas\":\"%\",\"mode\":\"slider\"");
+  pubCfg("number", "timer", "\"name\":\"Timer\",\"ic\":\"mdi:timer-outline\"," + st + ",\"val_tpl\":\"{{ value_json.timer }}\",\"cmd_t\":\"" + t + "/set/timer\",\"min\":0,\"max\":480,\"step\":5,\"unit_of_meas\":\"min\",\"mode\":\"box\"");
+  for (int i = 0; i < 4; i++) {
+    String n = String(i + 1);
+    pubCfg("number", "mix" + n, "\"name\":\"Anteil " + jsonEsc(ch[i].name) + "\",\"ic\":\"mdi:tune-vertical\"," + st + ",\"val_tpl\":\"{{ value_json.m" + n + " }}\",\"cmd_t\":\"" + t + "/set/m" + n + "\",\"min\":0,\"max\":100,\"step\":5,\"unit_of_meas\":\"%\",\"mode\":\"slider\"");
+    pubCfg("sensor", "level" + n, "\"name\":\"Füllstand " + jsonEsc(ch[i].name) + "\",\"ic\":\"mdi:bottle-tonic-outline\"," + st + ",\"val_tpl\":\"{{ value_json.l" + n + " }}\",\"unit_of_meas\":\"%\",\"stat_cla\":\"measurement\"");
+  }
+  String ops = "["; int n = sceneCount();
+  for (int i = 0; i < n; i++) { if (i) ops += ","; ops += "\"" + jsonEsc(sceneName(i)) + "\""; }
+  if (n == 0) ops += "\"-\"";
+  ops += "]";
+  pubCfg("select", "scene", "\"name\":\"Szene\",\"ic\":\"mdi:palette\"," + st + ",\"val_tpl\":\"{{ value_json.scene_name }}\",\"cmd_t\":\"" + t + "/set/scene_name\",\"ops\":" + ops);
+  pubCfg("light", "led", "\"name\":\"Ambient-Licht\"," + st + ",\"stat_val_tpl\":\"{{ value_json.led }}\",\"cmd_t\":\"" + t + "/set/led\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/ledbri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.ledbri }}\",\"bri_scl\":100,\"rgb_cmd_t\":\"" + t + "/set/ledrgb\",\"rgb_stat_t\":\"" + t + "/state\",\"rgb_val_tpl\":\"{{ value_json.ledrgb }}\"");
+  pubCfg("light", "logo", "\"name\":\"Logo\",\"ic\":\"mdi:alpha-v-box-outline\"," + st + ",\"stat_val_tpl\":\"{{ value_json.logo }}\",\"cmd_t\":\"" + t + "/set/logo\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/logobri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.logobri }}\",\"bri_scl\":100");
+  pubCfg("button", "boost", "\"name\":\"Boost 10 min\",\"ic\":\"mdi:rocket-launch-outline\",\"cmd_t\":\"" + t + "/set/boost\",\"pl_prs\":\"10\"");
+  mqttDiscoveryDirty = false;
+}
+void publishState() {
+  String sn = activeScene >= 0 ? sceneName(activeScene) : String("");
+  String j = "{\"power\":\"" + String(power ? "ON" : "OFF") + "\",\"intensity\":" + String(intensity) + ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - millis()) / 60000) : 0);
+  for (int i = 0; i < 4; i++) j += ",\"m" + String(i + 1) + "\":" + String((int)roundf(ch[i].mix)) + ",\"l" + String(i + 1) + "\":" + String(levelPct(i), 0);
+  j += ",\"scene_name\":\"" + jsonEsc(sn) + "\",\"led\":\"" + String(ledOn ? "ON" : "OFF") + "\",\"ledbri\":" + String(ledBri);
+  j += ",\"ledrgb\":\"" + String((ledColor >> 16) & 255) + "," + String((ledColor >> 8) & 255) + "," + String(ledColor & 255) + "\"";
+  j += ",\"logo\":\"" + String(logoOn ? "ON" : "OFF") + "\",\"logobri\":" + String(logoBri) + "}";
+  mqtt.publish((baseT() + "/state").c_str(), j.c_str(), true);
+  mqttStateDirty = false; lastMqttState = millis();
+}
+void onMqtt(char *topic, byte *payload, unsigned int len) {
+  String tp(topic), v; v.reserve(len); for (unsigned i = 0; i < len; i++) v += (char)payload[i];
+  int p = tp.indexOf("/set/"); if (p < 0) return;
+  String k = tp.substring(p + 5);
+  if (k == "power" || k == "led" || k == "logo") applySetting(k, v == "ON" ? "1" : "0");
+  else applySetting(k, v);
+  mqttStateDirty = true;
+}
+void mqttLoop() {
+  if (!mqttEn || apMode || mqttHost.length() == 0 || WiFi.status() != WL_CONNECTED) return;
+  if (!mqtt.connected()) {
+    if (millis() - lastMqttTry < 5000) return;
+    lastMqttTry = millis();
+    String will = baseT() + "/status";
+    bool ok = mqttUser.length() ? mqtt.connect(devId.c_str(), mqttUser.c_str(), mqttPass.c_str(), will.c_str(), 0, true, "offline")
+                                : mqtt.connect(devId.c_str(), will.c_str(), 0, true, "offline");
+    if (!ok) return;
+    mqtt.publish(will.c_str(), "online", true);
+    mqtt.subscribe((baseT() + "/set/#").c_str());
+    mqttDiscoveryDirty = true; mqttStateDirty = true;
+  }
+  mqtt.loop();
+  if (mqttDiscoveryDirty) publishDiscovery();
+  if (mqttStateDirty || millis() - lastMqttState > 60000) publishState();
+}
+
+// ---------------------------------------------------------------- WLAN
+void startAP() {
+  apMode = true;
+  WiFi.mode(WIFI_AP);
+  String ssid = "Valora-Setup-" + devId.substring(devId.length() - 4);
+  WiFi.softAP(ssid.c_str(), AP_PASSWORD);
+  dns.start(53, "*", WiFi.softAPIP());
+  Serial.printf("AP-Modus: %s / %s -> http://192.168.4.1\n", ssid.c_str(), AP_PASSWORD);
+}
+void setupWifi() {
+  WiFi.setHostname(hostName.c_str());
+  if (wifiSsid.length() == 0) { startAP(); return; }
+  WiFi.mode(WIFI_STA);
+  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
+  uint32_t t0 = millis();
+  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) { delay(250); Serial.print('.'); }
+  if (WiFi.status() != WL_CONNECTED) { Serial.println("\nWLAN fehlgeschlagen"); startAP(); return; }
+  WiFi.setSleep(false);
+  Serial.printf("\nWLAN ok: %s  http://%s.local\n", WiFi.localIP().toString().c_str(), hostName.c_str());
+  configTzTime(TZ_INFO, "pool.ntp.org", "time.google.com");
+  ArduinoOTA.setHostname(hostName.c_str()); ArduinoOTA.setPassword(otaPw.c_str());
+  ArduinoOTA.onStart([]() { allPumpsOff(); savePrefs(); });
+  ArduinoOTA.begin();
+}
+
+// ---------------------------------------------------------------- Cloud-Update von GitHub
+// Der Build auf GitHub legt bei jeder neuen Version firmware.bin + version.json als Release ab.
+bool verNewer(const String &a, const String &b) {         // a > b ?  ("0.3.10" > "0.3.9")
+  int ia = 0, ib = 0;
+  for (int part = 0; part < 3; part++) {
+    int ja = a.indexOf('.', ia), jb = b.indexOf('.', ib);
+    long va = (ja < 0 ? a.substring(ia) : a.substring(ia, ja)).toInt();
+    long vb = (jb < 0 ? b.substring(ib) : b.substring(ib, jb)).toInt();
+    if (va != vb) return va > vb;
+    if (ja < 0 || jb < 0) return ja >= 0 && jb < 0;
+    ia = ja + 1; ib = jb + 1;
+  }
+  return false;
+}
+String jsonField(const String &j, const char *key) {
+  String k = String("\"") + key + "\""; int p = j.indexOf(k); if (p < 0) return "";
+  p = j.indexOf(':', p); if (p < 0) return ""; p = j.indexOf('"', p); if (p < 0) return "";
+  String out; for (int i = p + 1; i < (int)j.length(); i++) { char c = j[i]; if (c == '\\' && i + 1 < (int)j.length()) { char n = j[++i]; out += (n == 'n') ? ' ' : n; continue; } if (c == '"') break; out += c; }
+  return out;
+}
+void updCheck() {
+  updLastCheck = millis();
+  WiFiClientSecure cl; cl.setInsecure();                  // TODO: Zertifikatsprüfung
+  HTTPClient http; http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS); http.setTimeout(10000);
+  if (!http.begin(cl, UPDATE_BASE_URL "/version.json")) { updState = "error: Verbindung"; return; }
+  int code = http.GET();
+  if (code == 200) {
+    String b = http.getString();
+    updLatest = jsonField(b, "version"); updNotes = jsonField(b, "notes");
+    updState = updLatest.length() ? (verNewer(updLatest, FW_VERSION) ? "available" : "current") : "error: Antwort";
+  } else updState = "error: HTTP " + String(code);
+  http.end(); mqttStateDirty = true;
+}
+void updInstall() {
+  allPumpsOff(); savePrefs();
+  WiFiClientSecure cl; cl.setInsecure();
+  httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
+  httpUpdate.rebootOnUpdate(true);
+  t_httpUpdate_return r = httpUpdate.update(cl, UPDATE_BASE_URL "/firmware.bin");
+  if (r == HTTP_UPDATE_FAILED) updState = "error: " + httpUpdate.getLastErrorString();
+  else if (r == HTTP_UPDATE_NO_UPDATES) updState = "current";
+}
+void updLoop() {
+  if (apMode || WiFi.status() != WL_CONNECTED) return;
+  if (updInstallReq) { updInstallReq = false; updInstall(); return; }
+  if (updCheckReq || (millis() > 60000UL && (updLastCheck == 0 || millis() - updLastCheck > 6UL * 3600000UL))) { updCheckReq = false; updCheck(); }
+}
+
+// ---------------------------------------------------------------- Status-LED auf dem Board
+void statusLedUpdate() {
+  static uint32_t last = 0; static int lastKey = -1;
+  uint32_t now = millis();
+  if (now - last < 1000 && lastKey >= 0) return;
+  last = now;
+  uint8_t r = 0, g = 0, b = 0;
+  if (statusLed) {
+    if (apMode) b = 12;                                   // blau: Setup-Modus
+    else if (WiFi.status() != WL_CONNECTED) r = 12;        // rot: kein WLAN
+    else g = 8;                                           // grün: alles ok
+  }
+  int key = (r << 16) | (g << 8) | b;
+  if (key == lastKey) return;
+  rgbLedWrite(BOARD_RGB_PIN, r, g, b);
+  lastKey = key;
+}
+
+// ---------------------------------------------------------------- setup / loop
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  uint64_t mac = ESP.getEfuseMac(); char idb[20]; snprintf(idb, sizeof(idb), "valora_%06x", (unsigned)(mac >> 24) & 0xFFFFFF); devId = idb;
+  for (int i = 0; i < 4; i++) { ledcAttach(PUMP_PINS[i], PUMP_PWM_FREQ, 8); ledcWrite(PUMP_PINS[i], 0); }
+#if FAN_2PIN
+  ledcAttach(FAN_PWR_PIN, FAN_PWM_FREQ, 8); ledcWrite(FAN_PWR_PIN, 0);
+#else
+  pinMode(FAN_PWR_PIN, OUTPUT); digitalWrite(FAN_PWR_PIN, LOW);
+#endif
+  ledcAttach(FAN_PWM_PIN, FAN_PWM_FREQ, 8); fanWrite(false, 0);
+  loadPrefs();
+  strip.updateLength(ledN);
+  strip.begin(); strip.clear(); strip.show();
+  logo.begin(); logo.clear(); logo.show();
+  touchInit();
+  bool wasOn = power; power = false; if (wasOn) setPower(true);   // Zustand nach Stromausfall wiederherstellen
+  setupWifi();
+  if (!apMode && MDNS.begin(hostName.c_str())) MDNS.addService("http", "tcp", 80);
+  setupHttp();
+  mqtt.setServer(mqttHost.c_str(), mqttPort); mqtt.setCallback(onMqtt); mqtt.setBufferSize(1600);
+  ledDirty = true;
+  Serial.println("VALORA bereit.");
+}
+
+void loop() {
+  uint32_t now = millis();
+  if (apMode) { dns.processNextRequest(); if (wifiSsid.length() && now > 600000UL) ESP.restart(); }  // alle 10 min neu versuchen
+  else ArduinoOTA.handle();
+  server.handleClient();
+  doseLoop();
+  touchLoop();
+  ledUpdate();
+  logoUpdate();
+  statusLedUpdate();
+  updLoop();
+  scheduleLoop();
+  mqttLoop();
+  if (timerOffAt && (int32_t)(now - timerOffAt) >= 0) { timerOffAt = 0; setPower(false); }
+  if (boostUntil && (int32_t)(now - boostUntil) >= 0) { boostUntil = 0; if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; } markDirty(); }
+  if (dirty && now - dirtyAt > 3000) savePrefs();
+  if (usageDirty && now - lastUsageSave > 300000UL) saveUsageOnly();
+}
