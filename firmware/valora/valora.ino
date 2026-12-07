@@ -213,7 +213,13 @@ void saveUsageOnly() {
 }
 
 // ---------------------------------------------------------------- Aktoren
-void pumpWrite(int i, bool on) { ledcWrite(PUMP_PINS[i], on ? (quiet ? PUMP_QUIET_DUTY : 255) : 0); }
+void pumpWrite(int i, bool on) {
+#if ATOMIZER_MESH
+  ledcWrite(PUMP_PINS[i], on ? 255 : 0);                    // Mesh-Platine: voll an oder aus (eigene Elektronik, kein PWM)
+#else
+  ledcWrite(PUMP_PINS[i], on ? (quiet ? PUMP_QUIET_DUTY : 255) : 0);
+#endif
+}
 void allPumpsOff() { for (int i = 0; i < 4; i++) pumpWrite(i, false); curCh = -1; }
 void fanWrite(bool on, int pct) {
 #if FAN_2PIN
