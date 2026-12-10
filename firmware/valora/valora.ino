@@ -577,6 +577,9 @@ bool     nfcOk[4] = {false, false, false, false};
 String   nfcUid[4];                       // Aufkleber, der gerade aufliegt ("" = keiner)
 uint8_t  nfcMiss[4] = {0, 0, 0, 0};
 bool     nfcBootDone[4] = {false, false, false, false};
+uint8_t  nfcVer[4] = {0, 0, 0, 0};          // Chip-Version (Diagnose: 0x91/0x92 = echt, 0x88/0x12 = Nachbau)
+uint16_t nfcSeen[4] = {0, 0, 0, 0};         // Anzahl Antworten von Karten seit Start
+int8_t   nfcLast[4] = {-1, -1, -1, -1};     // letzter Statuscode der Kartensuche
 uint32_t nfcNext = 0, nfcRetry = 0; int nfcIdx = -1;
 
 String nfcKey(const String &uid) { return uid.substring(0, 15); }
@@ -599,6 +602,7 @@ void nfcSetEmpty(int i, const char *label) {   // Platz leer bzw. Aufkleber unbe
 bool nfcProbe(int i) {
   nfcR[i]->PCD_Init();
   byte v = nfcR[i]->PCD_ReadRegister(MFRC522::VersionReg);
+  nfcVer[i] = v;
   nfcOk[i] = (v != 0x00 && v != 0xFF);
   if (nfcOk[i]) nfcR[i]->PCD_SetAntennaGain(MFRC522::RxGain_max);   // durch den Flaschenboden lesen
   return nfcOk[i];
@@ -614,9 +618,11 @@ void nfcInit() {
     Serial.printf("NFC-Leser %d: %s\n", i + 1, nfcProbe(i) ? "gefunden" : "nicht gefunden");
   }
 }
-bool nfcRead(MFRC522 *r, String &uid) {
+bool nfcRead(int i, MFRC522 *r, String &uid) {
   byte atqa[2]; byte sz = sizeof(atqa);
   MFRC522::StatusCode s = r->PICC_WakeupA(atqa, &sz);
+  nfcLast[i] = (int8_t)s;
+  if (s == MFRC522::STATUS_OK || s == MFRC522::STATUS_COLLISION) nfcSeen[i]++;
   if (s != MFRC522::STATUS_OK && s != MFRC522::STATUS_COLLISION) return false;
   if (!r->PICC_ReadCardSerial()) return false;
   uid = ""; char h[3];
@@ -632,7 +638,7 @@ void nfcLoop() {
   int i = nfcIdx; if (i < 0 || !nfcR[i]) return;
   if (!nfcOk[i]) { if (now - nfcRetry > 5000) { nfcRetry = now; nfcProbe(i); } return; }
   String uid;
-  if (nfcRead(nfcR[i], uid)) {
+  if (nfcRead(i, nfcR[i], uid)) {
     nfcMiss[i] = 0; nfcBootDone[i] = true;
     if (uid != nfcUid[i]) {
       nfcUid[i] = uid; mqttStateDirty = true;
@@ -680,7 +686,8 @@ String stateJson() {
   j += ",\"nfc\":[";
   for (int i = 0; i < 4; i++) {
     if (i) j += ",";
-    j += "{\"ok\":" + String(nfcOk[i] ? "true" : "false") + ",\"uid\":\"" + nfcUid[i] + "\",\"known\":" + String(nfcUid[i].length() && nfcLookup(nfcUid[i]).length() ? "true" : "false") + "}";
+    char vb[5]; snprintf(vb, sizeof(vb), "%02X", nfcVer[i]);
+    j += "{\"ok\":" + String(nfcOk[i] ? "true" : "false") + ",\"ver\":\"" + vb + "\",\"seen\":" + String(nfcSeen[i]) + ",\"st\":" + String(nfcLast[i]) + ",\"uid\":\"" + nfcUid[i] + "\",\"known\":" + String(nfcUid[i].length() && nfcLookup(nfcUid[i]).length() ? "true" : "false") + "}";
   }
   j += "]";
 #endif

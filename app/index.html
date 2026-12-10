@@ -978,7 +978,8 @@ function renderNfc() {
     if (!n.ok) return "";
     const sc = SCENTS[S.ch[i].scent];
     const st = !n.uid ? "Keine Flasche auf dem Leser" : n.known ? `Erkannt: ${sc ? sc.e + " " + sc.n : esc(S.ch[i].name)}` : "Neuer Aufkleber – noch nicht angelernt";
-    return `<div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><b>Platz ${i + 1}</b><div class="small muted">${st}</div></div>
+    const dg = n.ver !== undefined ? `<div class="small muted" style="opacity:.6">Chip ${n.ver} · Antworten ${n.seen} · Status ${n.st}</div>` : "";
+    return `<div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><b>Platz ${i + 1}</b><div class="small muted">${st}</div>${dg}</div>
       <button class="btn${n.uid && !n.known ? " pri" : ""}" style="width:auto;flex:0 0 auto;margin:0;padding:10px 16px${n.uid ? "" : ";opacity:.4"}" ${n.uid ? "" : "disabled"} onclick="learnSheet(${i})">${n.known ? "Neu anlernen" : "Anlernen"}</button></div>`;
   }).join("") || `<div class="card small muted">Kein NFC-Leser gefunden. Verkabelung prüfen (3,3 V, SDA, SCK, MOSI, MISO, RST).</div>`;
 }
