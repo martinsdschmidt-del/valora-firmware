@@ -975,7 +975,8 @@ function renderNfc() {
   const k = JSON.stringify(S.nfc) + S.ch.map(c => c.scent).join();
   if ($("nfcList")._k === k) return; $("nfcList")._k = k;
   $("nfcList").innerHTML = S.nfc.map((n, i) => {
-    if (!n.ok) return "";
+    if (!n.ok && (n.ver === undefined || (n.ver === "00" && !n.seen && i > 0))) return "";
+    if (!n.ok) return `<div class="card"><b>Platz ${i + 1}</b><div class="small muted">Leser antwortet nicht richtig (Chip ${n.ver}). ${n.ver === "00" ? "00 = keine Antwort: MISO, SCK, SDA oder 3,3 V prüfen." : n.ver === "FF" ? "FF = MISO hängt in der Luft: MISO-Kabel prüfen." : ""}</div></div>`;
     const sc = SCENTS[S.ch[i].scent];
     const st = !n.uid ? "Keine Flasche auf dem Leser" : n.known ? `Erkannt: ${sc ? sc.e + " " + sc.n : esc(S.ch[i].name)}` : "Neuer Aufkleber – noch nicht angelernt";
     const dg = n.ver !== undefined ? `<div class="small muted" style="opacity:.6">Chip ${n.ver} · Antworten ${n.seen} · Status ${n.st}</div>` : "";
