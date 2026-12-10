@@ -5,7 +5,7 @@
 // ============================================================
 #pragma once
 
-#define FW_VERSION      "0.3.9"
+#define FW_VERSION      "0.4.0"
 #define DEFAULT_HOST    "valora"          // -> http://valora.local
 #define UPDATE_BASE_URL "https://github.com/martinsdschmidt-del/valora-firmware/releases/latest/download"   // Cloud-Updates
 #define OTA_PASSWORD    "valora"          // für Arduino-OTA-Updates
@@ -41,7 +41,17 @@ static const uint8_t TOUCH_PINS[3] = {11, 12, 13}; // Pads: [-]  [Power]  [+]
 #define FAN_OVERRUN_MS  12000  // Nachlauf nach letztem Impuls
 #define MAX_TEST_S      600    // max. Testlauf (Kalibrierung 10 min)
 
-// Duft-Erkennung der Kartuschen-Plätze: "manual" = Zuordnung in der App.
-// Vorbereitet für "nfc" (NTAG-Etikett an der Flasche + Leser je Platz): der Leser
-// setzt dann ch[i].scent automatisch, die App schaltet die Szenen genauso frei.
+// ---------------- Duft-Erkennung per NFC ----------------
+// RC522-Leser unter den Plätzen (3,3 V!), gemeinsamer SPI-Bus, je Leser ein eigener SDA/SS-Pin.
+// Jeder Aufkleber (NTAG) wird einmal in der App eingelernt; danach setzt Valora den Duft automatisch.
+#define NFC_ENABLED     1
+#define NFC_SCK         40
+#define NFC_MOSI        41
+#define NFC_MISO        42
+#define NFC_RST         38     // gemeinsam für alle Leser
+static const int8_t NFC_SS[4] = {39, -1, -1, -1};   // Platz 1..4 (-1 = kein Leser). Geplant: 39, 1, 2, 21
+#if NFC_ENABLED
+#define SCENT_DETECT "nfc"
+#else
 #define SCENT_DETECT "manual"
+#endif

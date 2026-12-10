@@ -23,6 +23,8 @@
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
 #include "config.h"
+#include <SPI.h>
+#include <MFRC522.h>   // NFC-Leser RC522
 #include "app_html.h"
 
 // ---------------------------------------------------------------- Zustand
@@ -567,6 +569,74 @@ bool applySetting(const String &k, const String &v) {
 }
 
 // ---------------------------------------------------------------- JSON-Status
+// ---------------------------------------------------------------- NFC
+#if NFC_ENABLED
+MFRC522 *nfcR[4] = {nullptr, nullptr, nullptr, nullptr};
+bool     nfcOk[4] = {false, false, false, false};
+String   nfcUid[4];                       // Aufkleber, der gerade aufliegt ("" = keiner)
+uint8_t  nfcMiss[4] = {0, 0, 0, 0};
+uint32_t nfcNext = 0, nfcRetry = 0; int nfcIdx = -1;
+
+String nfcKey(const String &uid) { return uid.substring(0, 15); }
+String nfcLookup(const String &uid) { Preferences p; p.begin("nfc", true); String v = p.getString(nfcKey(uid).c_str(), ""); p.end(); return v; }
+void nfcApply(int i, const String &v) {   // gespeichert als "duft|Name|RRGGBB"
+  int a = v.indexOf('|'), b = v.indexOf('|', a + 1); if (a < 0 || b < 0) return;
+  String sc = v.substring(0, a);
+  if (ch[i].scent == sc) return;
+  ch[i].scent = sc; ch[i].name = v.substring(a + 1, b); ch[i].color = parseHex(v.substring(b + 1));
+  mqttDiscoveryDirty = true; markDirty();
+  Serial.printf("NFC Platz %d: %s\n", i + 1, sc.c_str());
+}
+bool nfcProbe(int i) {
+  nfcR[i]->PCD_Init();
+  byte v = nfcR[i]->PCD_ReadRegister(MFRC522::VersionReg);
+  nfcOk[i] = (v != 0x00 && v != 0xFF);
+  if (nfcOk[i]) nfcR[i]->PCD_SetAntennaGain(MFRC522::RxGain_max);   // durch den Flaschenboden lesen
+  return nfcOk[i];
+}
+void nfcInit() {
+  pinMode(NFC_RST, OUTPUT); digitalWrite(NFC_RST, HIGH);
+  for (int i = 0; i < 4; i++) if (NFC_SS[i] >= 0) { pinMode(NFC_SS[i], OUTPUT); digitalWrite(NFC_SS[i], HIGH); }
+  SPI.begin(NFC_SCK, NFC_MISO, NFC_MOSI);
+  delay(50);
+  for (int i = 0; i < 4; i++) {
+    if (NFC_SS[i] < 0) continue;
+    nfcR[i] = new MFRC522(NFC_SS[i], NFC_RST);
+    Serial.printf("NFC-Leser %d: %s\n", i + 1, nfcProbe(i) ? "gefunden" : "nicht gefunden");
+  }
+}
+bool nfcRead(MFRC522 *r, String &uid) {
+  byte atqa[2]; byte sz = sizeof(atqa);
+  MFRC522::StatusCode s = r->PICC_WakeupA(atqa, &sz);
+  if (s != MFRC522::STATUS_OK && s != MFRC522::STATUS_COLLISION) return false;
+  if (!r->PICC_ReadCardSerial()) return false;
+  uid = ""; char h[3];
+  for (byte k = 0; k < r->uid.size; k++) { snprintf(h, sizeof(h), "%02X", r->uid.uidByte[k]); uid += h; }
+  r->PICC_HaltA();
+  return uid.length() > 0;
+}
+void nfcLoop() {
+  uint32_t now = millis();
+  if ((int32_t)(now - nfcNext) < 0) return;
+  nfcNext = now + 150;                    // je Aufruf ein Leser, reihum
+  for (int n = 0; n < 4; n++) { nfcIdx = (nfcIdx + 1) % 4; if (nfcR[nfcIdx]) break; }
+  int i = nfcIdx; if (i < 0 || !nfcR[i]) return;
+  if (!nfcOk[i]) { if (now - nfcRetry > 5000) { nfcRetry = now; nfcProbe(i); } return; }
+  String uid;
+  if (nfcRead(nfcR[i], uid)) {
+    nfcMiss[i] = 0;
+    if (uid != nfcUid[i]) {
+      nfcUid[i] = uid; mqttStateDirty = true;
+      Serial.printf("NFC Platz %d: Aufkleber %s\n", i + 1, uid.c_str());
+      String v = nfcLookup(uid); if (v.length()) nfcApply(i, v);
+    }
+  } else if (nfcUid[i].length() && ++nfcMiss[i] >= 6) {   // ca. 3 s weg = Flasche entnommen
+    nfcUid[i] = ""; nfcMiss[i] = 0; mqttStateDirty = true;
+    if (nfcR[i]->PCD_ReadRegister(MFRC522::VersionReg) == 0x00) nfcOk[i] = false;
+  }
+}
+#endif
+
 String stateJson() {
   String j; j.reserve(2600);
   uint32_t now = millis();
@@ -595,6 +665,14 @@ String stateJson() {
   }
   j += "],\"active\":" + String(curCh) + ",\"test\":" + String(testCh) + ",\"testLeft\":" + String(testCh >= 0 ? (int)((testEnd - now) / 1000) : 0);
   j += ",\"uptime\":" + String(now / 1000) + ",\"detect\":\"" SCENT_DETECT "\"";
+#if NFC_ENABLED
+  j += ",\"nfc\":[";
+  for (int i = 0; i < 4; i++) {
+    if (i) j += ",";
+    j += "{\"ok\":" + String(nfcOk[i] ? "true" : "false") + ",\"uid\":\"" + nfcUid[i] + "\",\"known\":" + String(nfcUid[i].length() && nfcLookup(nfcUid[i]).length() ? "true" : "false") + "}";
+  }
+  j += "]";
+#endif
   j += ",\"scenes\":\"" + jsonEsc(scenesStr) + "\",\"sched\":\"" + jsonEsc(schedStr) + "\"}";
   return j;
 }
@@ -664,6 +742,20 @@ void setupHttp() {
     if (server.hasArg("scent")) { ch[i].scent = clean(server.arg("scent"), 16); mqttDiscoveryDirty = true; }
     markDirty(); sendState();
   });
+#if NFC_ENABLED
+  server.on("/api/nfc/learn", HTTP_POST, []() {   // Aufkleber auf Platz ch mit Duft verknüpfen
+    int i = server.arg("ch").toInt(); if (i < 0 || i > 3) return sendErr("ch");
+    if (!nfcUid[i].length()) return sendErr("kein Aufkleber");
+    String sc = clean(server.arg("scent"), 16);
+    Preferences p; p.begin("nfc", false);
+    if (sc.length()) {
+      String v = sc + "|" + clean(server.arg("name")) + "|" + clean(server.arg("color"), 6);
+      p.putString(nfcKey(nfcUid[i]).c_str(), v); p.end();
+      ch[i].scent = ""; nfcApply(i, v);
+    } else { p.remove(nfcKey(nfcUid[i]).c_str()); p.end(); }
+    sendState();
+  });
+#endif
   server.on("/api/refill", HTTP_POST, []() { int i = server.arg("ch").toInt(); if (i < 0 || i > 3) return sendErr("ch"); ch[i].usedMl = 0; markDirty(); sendState(); });
   server.on("/api/test", HTTP_POST, []() {
     int i = server.arg("ch").toInt(); int s = constrain(server.arg("sec").toInt(), 1, MAX_TEST_S);
@@ -877,6 +969,9 @@ void setup() {
   strip.begin(); strip.clear(); strip.show();
   logo.begin(); logo.clear(); logo.show();
   touchInit();
+#if NFC_ENABLED
+  nfcInit();
+#endif
   bool wasOn = power; power = false; if (wasOn) setPower(true);   // Zustand nach Stromausfall wiederherstellen
   setupWifi();
   if (!apMode && MDNS.begin(hostName.c_str())) MDNS.addService("http", "tcp", 80);
@@ -893,6 +988,9 @@ void loop() {
   server.handleClient();
   doseLoop();
   touchLoop();
+#if NFC_ENABLED
+  nfcLoop();
+#endif
   ledUpdate();
   logoUpdate();
   statusLedUpdate();

@@ -22,7 +22,7 @@ jobs:
           URL=https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index --additional-urls "$URL"
           arduino-cli core install esp32:esp32@3.3.13 --additional-urls "$URL"
-          arduino-cli lib install "Adafruit NeoPixel@1.15.6" "PubSubClient@2.8.0"
+          arduino-cli lib install "Adafruit NeoPixel@1.15.6" "PubSubClient@2.8.0" "MFRC522"
 
       - name: Kompilieren
         run: |

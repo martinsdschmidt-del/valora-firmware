@@ -827,7 +827,7 @@ function renderHome() {
   // Kartuschen
   $("carts").innerHTML = S.ch.map((c, i) => {
     const sc = SCENTS[c.scent], lvl = c.level, cls = (S.active === i || S.test === i ? " active" : "") + (lvl < 2 ? " empty" : lvl < 15 ? " low" : "") + (sc ? "" : " none");
-    return `<button class="cart${cls}" onclick="slotSheet(${i})"><div class="tube"><i style="height:${sc ? Math.max(lvl, 3) : 0}%;background:linear-gradient(180deg,#${c.color}CC,#${c.color})"></i><span>${sc ? sc.e : "+"}</span></div><div class="nm">${sc ? esc(sc.n) : "leer"}</div><div class="pc">${!sc ? "Platz " + (i + 1) : lvl < 2 ? "leer" : Math.round(lvl) + " %"}</div></button>`;
+    return `<button class="cart${cls}" onclick="slotSheet(${i})"><div class="tube"><i style="height:${sc ? Math.max(lvl, 3) : 0}%;background:linear-gradient(180deg,#${c.color}CC,#${c.color})"></i><span>${sc ? sc.e : "+"}</span></div><div class="nm">${sc ? esc(sc.n) : "leer"}</div><div class="pc">${nfcNew(i) ? "🏷️ neu" : !sc ? "Platz " + (i + 1) : lvl < 2 ? "leer" : Math.round(lvl) + " %"}</div></button>`;
   }).join("");
   $("detectInfo").textContent = S.detect === "nfc" ? "Düfte werden automatisch erkannt" : "Tippe auf einen Platz, um den Duft zuzuordnen";
   renderLight(lib);
@@ -971,15 +971,27 @@ function slotSheet(i) {
     return `<button class="sc${k === cur ? " on" : ""}" onclick="setSlot(${i},'${k}')"><span class="e" style="background:#${s.c}33">${s.e}</span><b>${s.n}</b><small>${dup ? "schon drin · " : ""}${n} Szenen</small></button>`;
   }).join("") + `</div>`).join("");
   sheet(`<h3>Platz ${i + 1}: ${cur && SCENTS[cur] ? SCENTS[cur].e + " " + SCENTS[cur].n : "leer"}</h3>
-    <div class="small muted" style="margin:-4px 0 12px">${S.detect === "nfc" ? "Automatisch erkannt über das Etikett der Flasche." : "Wähle, welcher Duft in diesem Platz steckt. Die Zahl zeigt, wie viele Urlaubs-Szenen du damit insgesamt freischaltest."}</div>
+    <div class="small muted" style="margin:-4px 0 12px">${nfcText(i)}</div>
     ${opts}
     <button class="btn" style="margin-top:12px" onclick="setSlot(${i},'')">Platz leeren</button>
     ${S.detect === "nfc" ? "" : `<div class="hint">🏷️ <b>Automatische Erkennung</b> ist vorbereitet: Ein NFC-Aufkleber an jeder Flasche und ein kleiner Leser unter jedem Platz – dann stellt Valora das von selbst ein.</div>`}`);
 }
+function nfcOf(i) { return S.nfc && S.nfc[i] ? S.nfc[i] : null; }
+function nfcNew(i) { const n = nfcOf(i); return !!(n && n.uid && !n.known); }
+function nfcText(i) {
+  const n = nfcOf(i);
+  if (!n) return "Wähle, welcher Duft in diesem Platz steckt. Die Zahl zeigt, wie viele Urlaubs-Szenen du damit insgesamt freischaltest.";
+  if (!n.ok) return "Kein NFC-Leser an diesem Platz gefunden. Wähle den Duft von Hand.";
+  if (!n.uid) return "🏷️ Keine Flasche mit Aufkleber erkannt. Stell die Flasche auf den Leser – oder wähle den Duft von Hand.";
+  if (!n.known) return "🏷️ <b>Neuer Aufkleber erkannt.</b> Tippe auf den Duft dieser Flasche – Valora merkt ihn sich und erkennt sie ab jetzt automatisch.";
+  return "🏷️ Aufkleber erkannt ✓ – Duft wird automatisch zugeordnet. Tippe auf einen anderen Duft, um ihn neu einzulernen.";
+}
 async function setSlot(i, k) {
-  const s = SCENTS[k];
+  const s = SCENTS[k], n = nfcOf(i);
   const p = { ch: i, scent: k }; if (s) { p.name = s.n; p.color = s.c; } else { p.name = "leer"; }
-  closeSheet(); await api("/api/channel", p); await syncScenes();
+  closeSheet();
+  if (n && n.uid && k) { await api("/api/nfc/learn", p); await syncScenes(); toast("🏷️ Eingelernt: " + s.e + " " + s.n + " – Platz " + (i + 1)); return; }
+  await api("/api/channel", p); await syncScenes();
   toast(s ? s.e + " " + s.n + " in Platz " + (i + 1) : "Platz " + (i + 1) + " ist leer");
 }
 
@@ -1214,7 +1226,7 @@ const Demo = (() => {
     rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "mqtt", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
     ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
     { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
-    active: -1, test: -1, testLeft: 0, uptime: 93784, detect: "manual",
+    active: -1, test: -1, testLeft: 0, uptime: 93784, detect: "nfc", nfc: [{ ok: true, uid: "04A1B2C3D4E5F6", known: true }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }],
     scenes: "Morning Breeze|50,40,10,0|55|FFE2A8",
     sched: "31,06:30,08:00,0,0,1;127,19:30,22:00,2,40,1"
   };
@@ -1245,6 +1257,7 @@ const Demo = (() => {
       }
     } else if (path === "/api/scenes") st.scenes = p.data;
     else if (path === "/api/sched") st.sched = p.data;
+    else if (path === "/api/nfc/learn") { const c = st.ch[+p.ch]; c.scent = p.scent; c.name = p.name; c.color = p.color; st.nfc[+p.ch].known = true; }
     else if (path === "/api/channel") { const c = st.ch[+p.ch]; if (p.name) c.name = p.name; if (p.color) c.color = p.color.toUpperCase(); if (p.cap) c.cap = +p.cap; if (p.flow) c.flow = +p.flow; if (p.str) c.str = +p.str; if (p.scent !== undefined) c.scent = p.scent; }
     else if (path === "/api/refill") st.ch[+p.ch].used = 0;
     else if (path === "/api/test") { if (+p.ch >= 0) { st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
