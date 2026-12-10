@@ -5,7 +5,7 @@
 // ============================================================
 #pragma once
 
-#define FW_VERSION      "0.4.0"
+#define FW_VERSION      "0.4.1"
 #define DEFAULT_HOST    "valora"          // -> http://valora.local
 #define UPDATE_BASE_URL "https://github.com/martinsdschmidt-del/valora-firmware/releases/latest/download"   // Cloud-Updates
 #define OTA_PASSWORD    "valora"          // für Arduino-OTA-Updates

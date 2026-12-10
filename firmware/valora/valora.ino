@@ -39,6 +39,7 @@ struct Channel {
   String scent;       // Duft-ID im Platz (z. B. "citrus"), "" = leer – manuell oder per Erkennung gesetzt
 };
 Channel ch[4];
+bool chMissing[4] = {false, false, false, false};   // NFC: keine Flasche / unbekannter Aufkleber -> nicht dosieren
 
 bool     power = false;
 int      intensity = 50;       // 0..100
@@ -271,7 +272,7 @@ void computeCycle() {
   float budget = cycleSec * (maxDutyPct / 100.0f) * (intensity / 100.0f);
   float w[4], ws = 0;
   for (int i = 0; i < 4; i++) {
-    bool empty = levelPct(i) <= 0.5f;
+    bool empty = levelPct(i) <= 0.5f || chMissing[i];
     w[i] = (ch[i].mix > 0 && !empty) ? ch[i].mix / (max(ch[i].strength, 0.05f) * max(ch[i].flowMlH, 0.05f)) : 0;
     ws += w[i];
   }
@@ -575,6 +576,7 @@ MFRC522 *nfcR[4] = {nullptr, nullptr, nullptr, nullptr};
 bool     nfcOk[4] = {false, false, false, false};
 String   nfcUid[4];                       // Aufkleber, der gerade aufliegt ("" = keiner)
 uint8_t  nfcMiss[4] = {0, 0, 0, 0};
+bool     nfcBootDone[4] = {false, false, false, false};
 uint32_t nfcNext = 0, nfcRetry = 0; int nfcIdx = -1;
 
 String nfcKey(const String &uid) { return uid.substring(0, 15); }
@@ -582,10 +584,17 @@ String nfcLookup(const String &uid) { Preferences p; p.begin("nfc", true); Strin
 void nfcApply(int i, const String &v) {   // gespeichert als "duft|Name|RRGGBB"
   int a = v.indexOf('|'), b = v.indexOf('|', a + 1); if (a < 0 || b < 0) return;
   String sc = v.substring(0, a);
+  if (chMissing[i]) { chMissing[i] = false; markDirty(); }
   if (ch[i].scent == sc) return;
   ch[i].scent = sc; ch[i].name = v.substring(a + 1, b); ch[i].color = parseHex(v.substring(b + 1));
   mqttDiscoveryDirty = true; markDirty();
   Serial.printf("NFC Platz %d: %s\n", i + 1, sc.c_str());
+}
+void nfcSetEmpty(int i, const char *label) {   // Platz leer bzw. Aufkleber unbekannt
+  if (chMissing[i] && ch[i].scent.length() == 0 && ch[i].name == label) return;
+  chMissing[i] = true; ch[i].scent = ""; ch[i].name = label;
+  mqttDiscoveryDirty = true; markDirty();
+  Serial.printf("NFC Platz %d: %s\n", i + 1, label);
 }
 bool nfcProbe(int i) {
   nfcR[i]->PCD_Init();
@@ -624,15 +633,17 @@ void nfcLoop() {
   if (!nfcOk[i]) { if (now - nfcRetry > 5000) { nfcRetry = now; nfcProbe(i); } return; }
   String uid;
   if (nfcRead(nfcR[i], uid)) {
-    nfcMiss[i] = 0;
+    nfcMiss[i] = 0; nfcBootDone[i] = true;
     if (uid != nfcUid[i]) {
       nfcUid[i] = uid; mqttStateDirty = true;
       Serial.printf("NFC Platz %d: Aufkleber %s\n", i + 1, uid.c_str());
-      String v = nfcLookup(uid); if (v.length()) nfcApply(i, v);
+      String v = nfcLookup(uid);
+      if (v.length()) nfcApply(i, v); else nfcSetEmpty(i, "unbekannt");
     }
-  } else if (nfcUid[i].length() && ++nfcMiss[i] >= 6) {   // ca. 3 s weg = Flasche entnommen
-    nfcUid[i] = ""; nfcMiss[i] = 0; mqttStateDirty = true;
+  } else if ((nfcUid[i].length() || !nfcBootDone[i]) && ++nfcMiss[i] >= 6) {   // ca. 3 s nichts = keine Flasche
+    nfcUid[i] = ""; nfcMiss[i] = 0; nfcBootDone[i] = true; mqttStateDirty = true;
     if (nfcR[i]->PCD_ReadRegister(MFRC522::VersionReg) == 0x00) nfcOk[i] = false;
+    else nfcSetEmpty(i, "leer");
   }
 }
 #endif
@@ -739,7 +750,7 @@ void setupHttp() {
     if (server.hasArg("cap")) ch[i].capMl = constrain(server.arg("cap").toFloat(), 1, 500);
     if (server.hasArg("flow")) ch[i].flowMlH = constrain(server.arg("flow").toFloat(), 0.05, 50);
     if (server.hasArg("str")) ch[i].strength = constrain(server.arg("str").toFloat(), 0.1, 5);
-    if (server.hasArg("scent")) { ch[i].scent = clean(server.arg("scent"), 16); mqttDiscoveryDirty = true; }
+    if (server.hasArg("scent")) { ch[i].scent = clean(server.arg("scent"), 16); chMissing[i] = false; mqttDiscoveryDirty = true; }
     markDirty(); sendState();
   });
 #if NFC_ENABLED

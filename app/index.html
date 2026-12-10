@@ -827,7 +827,7 @@ function renderHome() {
   // Kartuschen
   $("carts").innerHTML = S.ch.map((c, i) => {
     const sc = SCENTS[c.scent], lvl = c.level, cls = (S.active === i || S.test === i ? " active" : "") + (lvl < 2 ? " empty" : lvl < 15 ? " low" : "") + (sc ? "" : " none");
-    return `<button class="cart${cls}" onclick="slotSheet(${i})"><div class="tube"><i style="height:${sc ? Math.max(lvl, 3) : 0}%;background:linear-gradient(180deg,#${c.color}CC,#${c.color})"></i><span>${sc ? sc.e : "+"}</span></div><div class="nm">${sc ? esc(sc.n) : "leer"}</div><div class="pc">${nfcNew(i) ? "🏷️ neu" : !sc ? "Platz " + (i + 1) : lvl < 2 ? "leer" : Math.round(lvl) + " %"}</div></button>`;
+    return `<button class="cart${cls}" onclick="slotSheet(${i})"><div class="tube"><i style="height:${sc ? Math.max(lvl, 3) : 0}%;background:linear-gradient(180deg,#${c.color}CC,#${c.color})"></i><span>${sc ? sc.e : "+"}</span></div><div class="nm">${sc ? esc(sc.n) : nfcNew(i) ? "unbekannt" : "leer"}</div><div class="pc">${nfcNew(i) ? "🏷️ neu" : !sc ? "Platz " + (i + 1) : lvl < 2 ? "leer" : Math.round(lvl) + " %"}</div></button>`;
   }).join("");
   $("detectInfo").textContent = S.detect === "nfc" ? "Düfte werden automatisch erkannt" : "Tippe auf einen Platz, um den Duft zuzuordnen";
   renderLight(lib);
@@ -982,7 +982,7 @@ function nfcText(i) {
   const n = nfcOf(i);
   if (!n) return "Wähle, welcher Duft in diesem Platz steckt. Die Zahl zeigt, wie viele Urlaubs-Szenen du damit insgesamt freischaltest.";
   if (!n.ok) return "Kein NFC-Leser an diesem Platz gefunden. Wähle den Duft von Hand.";
-  if (!n.uid) return "🏷️ Keine Flasche mit Aufkleber erkannt. Stell die Flasche auf den Leser – oder wähle den Duft von Hand.";
+  if (!n.uid) return "🏷️ Keine Flasche erkannt – der Platz ist leer. Stell eine Flasche mit Aufkleber auf den Leser (oder wähle den Duft von Hand).";
   if (!n.known) return "🏷️ <b>Neuer Aufkleber erkannt.</b> Tippe auf den Duft dieser Flasche – Valora merkt ihn sich und erkennt sie ab jetzt automatisch.";
   return "🏷️ Aufkleber erkannt ✓ – Duft wird automatisch zugeordnet. Tippe auf einen anderen Duft, um ihn neu einzulernen.";
 }
