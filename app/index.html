@@ -384,6 +384,10 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
 <div id="chCfg"></div>
     <button class="btn" onclick="openCalib()">Pumpen kalibrieren (Waage)</button>
     </div></details>
+    <details class="grp" id="grpNfc" style="display:none"><summary><span class="gi"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10a3 3 0 0 1 0 4M11 9a5 5 0 0 1 0 6"/></svg></span><span class="gt"><b>Flaschen anlernen (NFC)</b><span id="sumNfc"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
+    <div class="small muted" style="margin:0 4px 10px">Flasche mit Aufkleber auf den Leser stellen (Aufkleber höchstens 1–2 cm über dem Leser), dann hier auf „Anlernen“ tippen und den Duft wählen. Valora erkennt die Flasche danach automatisch.</div>
+    <div id="nfcList"></div>
+    </div></details>
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5"/><circle cx="12" cy="15" r="3"/></svg></span><span class="gt"><b>Dosierung &amp; Lüfter</b><span id="sumDos"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 
       <div class="field"><label>Zyklus</label><div class="sl" style="width:60%"><input type="range" min="10" max="120" step="5" id="fCycle" oninput="slv(this,' s')" onchange="api('/api/set',{cycle:this.value})"><span class="v"></span></div></div>
@@ -633,6 +637,7 @@ function renderDev() {
   });
   setTog("fQuiet", S.quiet);
   setTog("fStatusLed", S.statusled);
+  renderNfc();
   renderUpd();
   renderDevSum();
   $("touchLive").textContent = (S.touch || []).map(v => (v > 0 ? "+" : "") + v + "%").join("  ");
@@ -962,7 +967,47 @@ function setLight(m, col) {
 }
 
 /* ================= Kartuschen-Platz ================= */
+function renderNfc() {
+  const g = $("grpNfc"); if (!g) return;
+  const any = (S.nfc || []).some(n => n.ok);
+  g.style.display = S.nfc ? "" : "none"; if (!S.nfc) return;
+  $("sumNfc").textContent = any ? S.nfc.map((n, i) => n.ok ? "Platz " + (i + 1) + (n.uid ? (n.known ? " ✓" : " neu") : " leer") : "").filter(Boolean).join(" · ") : "kein Leser gefunden";
+  const k = JSON.stringify(S.nfc) + S.ch.map(c => c.scent).join();
+  if ($("nfcList")._k === k) return; $("nfcList")._k = k;
+  $("nfcList").innerHTML = S.nfc.map((n, i) => {
+    if (!n.ok) return "";
+    const sc = SCENTS[S.ch[i].scent];
+    const st = !n.uid ? "Keine Flasche auf dem Leser" : n.known ? `Erkannt: ${sc ? sc.e + " " + sc.n : esc(S.ch[i].name)}` : "Neuer Aufkleber – noch nicht angelernt";
+    return `<div class="card" style="display:flex;align-items:center;gap:12px"><div style="flex:1;min-width:0"><b>Platz ${i + 1}</b><div class="small muted">${st}</div></div>
+      <button class="btn${n.uid && !n.known ? " pri" : ""}" style="width:auto;flex:0 0 auto;margin:0;padding:10px 16px${n.uid ? "" : ";opacity:.4"}" ${n.uid ? "" : "disabled"} onclick="learnSheet(${i})">${n.known ? "Neu anlernen" : "Anlernen"}</button></div>`;
+  }).join("") || `<div class="card small muted">Kein NFC-Leser gefunden. Verkabelung prüfen (3,3 V, SDA, SCK, MOSI, MISO, RST).</div>`;
+}
+function learnSheet(i) {
+  const n = nfcOf(i); if (!n || !n.uid) { toast("Erst eine Flasche auf den Leser stellen"); return; }
+  const fam = {}; Object.entries(SCENTS).forEach(([k, s]) => (fam[s.f] = fam[s.f] || []).push(k));
+  const opts = Object.entries(fam).map(([f, ks]) => `<div class="fam">${f}</div><div class="scgrid">` + ks.map(k => {
+    const s = SCENTS[k];
+    return `<button class="sc${k === S.ch[i].scent && n.known ? " on" : ""}" onclick="learnSlot(${i},'${k}')"><span class="e" style="background:#${s.c}33">${s.e}</span><b>${s.n}</b><small>${s.f}</small></button>`;
+  }).join("") + `</div>`).join("");
+  sheet(`<h3>🏷️ Flasche auf Platz ${i + 1} anlernen</h3>
+    <div class="small muted" style="margin:-4px 0 12px">Welcher Duft ist in dieser Flasche? Valora merkt sich den Aufkleber.</div>${opts}`);
+}
+async function learnSlot(i, k) {
+  const s = SCENTS[k]; closeSheet();
+  await api("/api/nfc/learn", { ch: i, scent: k, name: s.n, color: s.c }); await syncScenes();
+  toast("🏷️ Angelernt: " + s.e + " " + s.n);
+}
 function slotSheet(i) {
+  const n = nfcOf(i);
+  if (n && n.ok) {
+    const sc = SCENTS[S.ch[i].scent], c = S.ch[i];
+    sheet(`<h3>Platz ${i + 1}: ${sc ? sc.e + " " + sc.n : n.uid ? "unbekannte Flasche" : "leer"}</h3>
+      <div class="small muted" style="margin:-4px 0 12px">${nfcText(i)}</div>
+      ${sc ? `<div class="card small">Füllstand ${Math.round(c.level)} % · ${Math.max(0, c.cap - c.used).toFixed(1)} ml</div>` : ""}
+      ${n.uid && !n.known ? `<button class="btn pri" style="margin-top:12px" onclick="closeSheet();learnSheet(${i})">Jetzt anlernen</button>` : ""}
+      <button class="btn" style="margin-top:12px" onclick="closeSheet();go('dev');openGrp('grpNfc')">Flaschen anlernen (Gerät)</button>`);
+    return;
+  }
   const c = S.ch[i], cur = c.scent, set = installedSet();
   const fam = {}; Object.entries(SCENTS).forEach(([k, s]) => (fam[s.f] = fam[s.f] || []).push(k));
   const opts = Object.entries(fam).map(([f, ks]) => `<div class="fam">${f}</div><div class="scgrid">` + ks.map(k => {
@@ -982,9 +1027,9 @@ function nfcText(i) {
   const n = nfcOf(i);
   if (!n) return "Wähle, welcher Duft in diesem Platz steckt. Die Zahl zeigt, wie viele Urlaubs-Szenen du damit insgesamt freischaltest.";
   if (!n.ok) return "Kein NFC-Leser an diesem Platz gefunden. Wähle den Duft von Hand.";
-  if (!n.uid) return "🏷️ Keine Flasche erkannt – der Platz ist leer. Stell eine Flasche mit Aufkleber auf den Leser (oder wähle den Duft von Hand).";
-  if (!n.known) return "🏷️ <b>Neuer Aufkleber erkannt.</b> Tippe auf den Duft dieser Flasche – Valora merkt ihn sich und erkennt sie ab jetzt automatisch.";
-  return "🏷️ Aufkleber erkannt ✓ – Duft wird automatisch zugeordnet. Tippe auf einen anderen Duft, um ihn neu einzulernen.";
+  if (!n.uid) return "🏷️ Keine Flasche erkannt – der Platz ist leer. Stell eine Flasche mit Aufkleber auf den Leser.";
+  if (!n.known) return "🏷️ <b>Neuer Aufkleber erkannt.</b> Diese Flasche ist noch nicht angelernt.";
+  return "🏷️ Flasche erkannt ✓ – der Duft wird automatisch zugeordnet.";
 }
 async function setSlot(i, k) {
   const s = SCENTS[k], n = nfcOf(i);
