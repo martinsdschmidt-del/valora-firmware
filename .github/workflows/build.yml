@@ -2,7 +2,7 @@ name: Firmware bauen
 
 on:
   push:
-    branches: [main]
+    branches: [main, claude]
     paths: ["firmware/**", ".github/workflows/**"]
   workflow_dispatch:
 
@@ -35,20 +35,29 @@ jobs:
         id: ver
         run: |
           VER=$(grep -oP '#define FW_VERSION\s+"\K[^"]+' firmware/valora/config.h)
+          CH=$(grep -oP '#define FW_CHANNEL\s+"\K[^"]+' firmware/valora/config.h || echo codex)
           echo "version=$VER" >> "$GITHUB_OUTPUT"
-          if gh release view "v$VER" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; else echo "exists=0" >> "$GITHUB_OUTPUT"; fi
+          echo "channel=$CH" >> "$GITHUB_OUTPUT"
+          if gh release view "$CH-v$VER" >/dev/null 2>&1; then echo "exists=1" >> "$GITHUB_OUTPUT"; else echo "exists=0" >> "$GITHUB_OUTPUT"; fi
         env:
           GH_TOKEN: ${{ github.token }}
 
-      - name: Release veröffentlichen (nur bei neuer Version)
-        if: steps.ver.outputs.exists == '0'
+      - name: Release veröffentlichen
         run: |
           VER=${{ steps.ver.outputs.version }}
+          CH=${{ steps.ver.outputs.channel }}
           cp build/valora.ino.bin firmware.bin
           NOTES=$(git log -1 --pretty=%s)
-          python3 -c 'import json,sys; json.dump({"version": sys.argv[1], "notes": sys.argv[2]}, open("version.json","w"), ensure_ascii=False)' "$VER" "$NOTES"
+          python3 -c 'import json,sys; json.dump({"version": sys.argv[1], "notes": sys.argv[2], "channel": sys.argv[3]}, open("version.json","w"), ensure_ascii=False)' "$VER" "$NOTES" "$CH"
           cat version.json
-          gh release create "v$VER" firmware.bin version.json --title "Valora $VER" --notes "$NOTES" --latest
+          # feste Version (einmalig)
+          if [ "${{ steps.ver.outputs.exists }}" = "0" ]; then
+            gh release create "$CH-v$VER" firmware.bin version.json --title "Valora $CH $VER" --notes "$NOTES" --latest=false
+          fi
+          # wandernder Kanal-Zeiger, den das Gerät abfragt
+          gh release delete "$CH-latest" --cleanup-tag --yes || true
+          sleep 3
+          gh release create "$CH-latest" firmware.bin version.json --title "Valora $CH (aktuell)" --notes "$NOTES" --latest=false
         env:
           GH_TOKEN: ${{ github.token }}
 

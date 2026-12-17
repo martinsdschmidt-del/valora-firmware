@@ -102,6 +102,9 @@ Adafruit_NeoPixel strip(LED_COUNT, LED_PIN, NEO_GRB + NEO_KHZ800);
 Adafruit_NeoPixel logo(LOGO_COUNT, LOGO_PIN, NEO_GRB + NEO_KHZ800);
 bool apMode = false;
 String devId;
+String wifiSsid2, wifiPass2;            // zweites WLAN (z.B. Handy-Hotspot)
+String upChan = FW_CHANNEL;            // Update-Kanal: claude | codex
+int    wifiUsed = 0;                   // 1 oder 2 = welches WLAN verbunden ist
 bool dirty = false; uint32_t dirtyAt = 0;
 bool usageDirty = false; uint32_t lastUsageSave = 0;
 bool mqttStateDirty = true, mqttDiscoveryDirty = true;
@@ -187,6 +190,8 @@ void loadPrefs() {
     "Spa|0,50,35,15|45|9FE0D8");
   schedStr = prefs.getString("sd", "");
   wifiSsid = prefs.getString("ws", "");
+  wifiSsid2 = prefs.getString("ws2", ""); wifiPass2 = prefs.getString("wp2", "");
+  upChan = prefs.getString("uc", FW_CHANNEL);
   wifiPass = prefs.getString("wp", "");
   mqttEn = prefs.getBool("me", false);
   mqttHost = prefs.getString("mh", "");
@@ -212,7 +217,7 @@ void savePrefs() {
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
-  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putBool("fe", fanEn); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putBool("fe", fanEn); prefs.putString("op", otaPw); prefs.putString("uc", upChan); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
   prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
   prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
   prefs.end();
@@ -566,6 +571,12 @@ bool applySetting(const String &k, const String &v) {
 #endif
     markDirty(); return true; }
   if (k == "fanover") { fanOverSec = constrain(v.toInt(), 0, 120); markDirty(); return true; }
+  if (k == "upch") { String c = v == "codex" ? "codex" : "claude"; if (c != upChan) { upChan = c; updLatest = ""; updState = "idle"; updCheckReq = true; } markDirty(); return true; }
+  if (k == "aroma") { aromaLock = !(v == "1" || v == "ON" || v == "on"); if (aromaLock) { if (testCh >= 0 && !testSolo) { allPumpsOff(); testCh = -1; } stopDosing(); } markDirty(); mqttStateDirty = true; return true; }
+  if (k == "test") { int i = v.toInt();
+    if (i < 0 || i > 3) { if (testCh >= 0) testEnd = millis(); }
+    else { testSolo = true; stopDosing(); testCh = i; testStart = millis(); testEnd = millis() + 5000UL; }
+    mqttStateDirty = true; return true; }
   if (k == "fanen") { fanEn = v == "1" || v == "ON" || v == "on"; if (!fanEn) { fanTestEnd = 0; fanWrite(false, 0); } markDirty(); mqttStateDirty = true; return true; }
   if (k == "quiet") { quiet = v == "1" || v == "ON"; markDirty(); return true; }
   if (k == "fan") { fanSpeed = constrain(v.toInt(), 20, 100); markDirty(); return true; }
@@ -697,7 +708,8 @@ String stateJson() {
   struct tm t; char tb[8] = "--:--"; if (getLocalTime(&t, 0)) strftime(tb, sizeof(tb), "%H:%M", &t);
   j += ",\"time\":\"" + String(tb) + "\",\"ap\":" + String(apMode ? "true" : "false");
   j += ",\"ip\":\"" + (apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",\"rssi\":" + String(apMode ? 0 : WiFi.RSSI());
-  j += ",\"ssid\":\"" + jsonEsc(wifiSsid) + "\"";
+  j += ",\"ssid\":\"" + jsonEsc(wifiSsid) + "\",\"ssid2\":\"" + jsonEsc(wifiSsid2) + "\",\"wifiused\":" + String(wifiUsed);
+  j += ",\"channel\":\"" FW_CHANNEL "\",\"upch\":\"" + upChan + "\"";
   j += ",\"mqtt\":{\"en\":" + String(mqttEn ? "true" : "false") + ",\"host\":\"" + jsonEsc(mqttHost) + "\",\"port\":" + String(mqttPort) + ",\"user\":\"" + jsonEsc(mqttUser) + "\",\"connected\":" + String(mqtt.connected() ? "true" : "false") + "}";
   j += ",\"upd\":{\"latest\":\"" + jsonEsc(updLatest) + "\",\"notes\":\"" + jsonEsc(updNotes) + "\",\"state\":\"" + jsonEsc(updState) + "\"}";
   j += ",\"alock\":" + String(aromaLock ? "true" : "false") + ",\"solo\":" + String(testSolo ? "true" : "false");
@@ -777,7 +789,7 @@ void setupHttp() {
     } else if (up.status == UPLOAD_FILE_ABORTED) { Update.abort(); otaOk = false; }
   });
   server.on("/api/update/check", HTTP_POST, []() { updCheckReq = true; updState = "checking"; sendState(); });
-  server.on("/api/update/install", HTTP_POST, []() { if (updLatest.length() && verNewer(updLatest, FW_VERSION)) { updInstallReq = true; updState = "downloading"; } sendState(); });
+  server.on("/api/update/install", HTTP_POST, []() { if (updLatest.length() && (upChan != String(FW_CHANNEL) || verNewer(updLatest, FW_VERSION))) { updInstallReq = true; updState = "downloading"; } sendState(); });
   server.on("/api/state", HTTP_GET, sendState);
   server.on("/api/set", HTTP_ANY, []() {
     for (int i = 0; i < server.args(); i++) { String n = server.argName(i); if (n != "plain" && !applySetting(n, server.arg(i)) && n == "otapw") return sendErr("Passwort falsch"); }
@@ -851,6 +863,7 @@ void setupHttp() {
   });
   server.on("/api/wifi", HTTP_POST, []() {
     prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass"));
+    if (server.hasArg("ssid2")) { prefs.putString("ws2", server.arg("ssid2")); if (server.arg("pass2").length()) prefs.putString("wp2", server.arg("pass2")); }
     if (server.hasArg("host") && server.arg("host").length()) prefs.putString("hn", clean(server.arg("host"), 20));
     prefs.end();
     cors(); server.send(200, "application/json", "{\"ok\":true,\"restart\":true}"); delay(600); ESP.restart();
@@ -886,6 +899,8 @@ void publishDiscovery() {
   for (int i = 0; i < 4; i++) {
     String n = String(i + 1);
     pubCfg("number", "mix" + n, "\"name\":\"Anteil " + jsonEsc(ch[i].name) + "\",\"ic\":\"mdi:tune-vertical\"," + st + ",\"val_tpl\":\"{{ value_json.m" + n + " }}\",\"cmd_t\":\"" + t + "/set/m" + n + "\",\"min\":0,\"max\":100,\"step\":5,\"unit_of_meas\":\"%\",\"mode\":\"slider\"");
+    pubCfg("sensor", "scent" + n, "\"name\":\"Duft Platz " + n + "\",\"ic\":\"mdi:flask-outline\"," + st + ",\"val_tpl\":\"{{ value_json.s" + n + " }}\"");
+    pubCfg("button", "test" + n, "\"name\":\"Test Platz " + n + "\",\"ic\":\"mdi:play-circle-outline\",\"ent_cat\":\"config\",\"cmd_t\":\"" + t + "/set/test\",\"pl_prs\":\"" + String(i) + "\"");
     pubCfg("sensor", "level" + n, "\"name\":\"Füllstand " + jsonEsc(ch[i].name) + "\",\"ic\":\"mdi:bottle-tonic-outline\"," + st + ",\"val_tpl\":\"{{ value_json.l" + n + " }}\",\"unit_of_meas\":\"%\",\"stat_cla\":\"measurement\"");
   }
   String ops = "["; int n = sceneCount();
@@ -895,13 +910,28 @@ void publishDiscovery() {
   pubCfg("select", "scene", "\"name\":\"Szene\",\"ic\":\"mdi:palette\"," + st + ",\"val_tpl\":\"{{ value_json.scene_name }}\",\"cmd_t\":\"" + t + "/set/scene_name\",\"ops\":" + ops);
   pubCfg("light", "led", "\"name\":\"Ambient-Licht\"," + st + ",\"stat_val_tpl\":\"{{ value_json.led }}\",\"cmd_t\":\"" + t + "/set/led\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/ledbri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.ledbri }}\",\"bri_scl\":100,\"rgb_cmd_t\":\"" + t + "/set/ledrgb\",\"rgb_stat_t\":\"" + t + "/state\",\"rgb_val_tpl\":\"{{ value_json.ledrgb }}\",\"fx_cmd_t\":\"" + t + "/set/ledfxname\",\"fx_stat_t\":\"" + t + "/state\",\"fx_val_tpl\":\"{{ value_json.ledfxname }}\",\"fx_list\":" + fxList());
   pubCfg("light", "logo", "\"name\":\"Logo\",\"ic\":\"mdi:alpha-v-box-outline\"," + st + ",\"stat_val_tpl\":\"{{ value_json.logo }}\",\"cmd_t\":\"" + t + "/set/logo\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\",\"bri_cmd_t\":\"" + t + "/set/logobri\",\"bri_stat_t\":\"" + t + "/state\",\"bri_val_tpl\":\"{{ value_json.logobri }}\",\"bri_scl\":100");
+  pubCfg("sensor", "status", "\"name\":\"Status\",\"ic\":\"mdi:information-outline\"," + st + ",\"val_tpl\":\"{{ value_json.status }}\"");
+  pubCfg("binary_sensor", "running", "\"name\":\"Nebelt\",\"ic\":\"mdi:weather-fog\"," + st + ",\"val_tpl\":\"{{ value_json.running }}\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\"");
+  pubCfg("switch", "aroma", "\"name\":\"Aromatisierung\",\"ic\":\"mdi:flower-tulip-outline\"," + st + ",\"val_tpl\":\"{{ value_json.aroma }}\",\"cmd_t\":\"" + t + "/set/aroma\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\"");
+  pubCfg("switch", "fanen", "\"name\":\"Lüfter benutzen\",\"ic\":\"mdi:fan\",\"ent_cat\":\"config\"," + st + ",\"val_tpl\":\"{{ value_json.fanen }}\",\"cmd_t\":\"" + t + "/set/fanen\",\"pl_on\":\"ON\",\"pl_off\":\"OFF\"");
+  pubCfg("number", "fan", "\"name\":\"Lüfterdrehzahl\",\"ic\":\"mdi:fan\",\"ent_cat\":\"config\"," + st + ",\"val_tpl\":\"{{ value_json.fan }}\",\"cmd_t\":\"" + t + "/set/fan\",\"min\":10,\"max\":100,\"step\":5,\"unit_of_meas\":\"%\"");
+  pubCfg("number", "fanover", "\"name\":\"Lüfter-Nachlauf\",\"ic\":\"mdi:fan-clock\",\"ent_cat\":\"config\"," + st + ",\"val_tpl\":\"{{ value_json.fanover }}\",\"cmd_t\":\"" + t + "/set/fanover\",\"min\":0,\"max\":60,\"step\":1,\"unit_of_meas\":\"s\"");
+  pubCfg("number", "cycle", "\"name\":\"Zyklus\",\"ic\":\"mdi:timer-sync-outline\",\"ent_cat\":\"config\"," + st + ",\"val_tpl\":\"{{ value_json.cycle }}\",\"cmd_t\":\"" + t + "/set/cycle\",\"min\":10,\"max\":120,\"step\":5,\"unit_of_meas\":\"s\"");
+  pubCfg("number", "maxduty", "\"name\":\"Max. Nebelzeit\",\"ic\":\"mdi:water-percent\",\"ent_cat\":\"config\"," + st + ",\"val_tpl\":\"{{ value_json.maxduty }}\",\"cmd_t\":\"" + t + "/set/maxduty\",\"min\":5,\"max\":100,\"step\":5,\"unit_of_meas\":\"%\"");
+  pubCfg("sensor", "rssi", "\"name\":\"WLAN-Signal\",\"ent_cat\":\"diagnostic\",\"dev_cla\":\"signal_strength\",\"unit_of_meas\":\"dBm\",\"stat_cla\":\"measurement\"," + st + ",\"val_tpl\":\"{{ value_json.rssi }}\"");
+  pubCfg("sensor", "uptime", "\"name\":\"Betriebszeit\",\"ic\":\"mdi:clock-outline\",\"ent_cat\":\"diagnostic\",\"unit_of_meas\":\"min\",\"stat_cla\":\"total_increasing\"," + st + ",\"val_tpl\":\"{{ value_json.up }}\"");
+  pubCfg("button", "teststop", "\"name\":\"Test stoppen\",\"ic\":\"mdi:stop-circle-outline\",\"ent_cat\":\"config\",\"cmd_t\":\"" + t + "/set/test\",\"pl_prs\":\"-1\"");
   pubCfg("button", "boost", "\"name\":\"Boost 10 min\",\"ic\":\"mdi:rocket-launch-outline\",\"cmd_t\":\"" + t + "/set/boost\",\"pl_prs\":\"10\"");
   mqttDiscoveryDirty = false;
 }
 void publishState() {
   String sn = activeScene >= 0 ? sceneName(activeScene) : String("");
   String j = "{\"power\":\"" + String(power ? "ON" : "OFF") + "\",\"intensity\":" + String(intensity) + ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - millis()) / 60000) : 0);
-  for (int i = 0; i < 4; i++) j += ",\"m" + String(i + 1) + "\":" + String((int)roundf(ch[i].mix)) + ",\"l" + String(i + 1) + "\":" + String(levelPct(i), 0);
+  for (int i = 0; i < 4; i++) j += ",\"m" + String(i + 1) + "\":" + String((int)roundf(ch[i].mix)) + ",\"l" + String(i + 1) + "\":" + String(levelPct(i), 0) + ",\"s" + String(i + 1) + "\":\"" + jsonEsc(ch[i].name) + "\"";
+  String stx = !power ? "Aus" : aromaLock ? "Nur Licht" : curCh >= 0 ? "Nebelt " + ch[curCh].name : testCh >= 0 ? "Test " + ch[testCh].name : boostUntil ? "Boost" : "Bereit";
+  j += ",\"status\":\"" + jsonEsc(stx) + "\",\"running\":\"" + String(curCh >= 0 || testCh >= 0 ? "ON" : "OFF") + "\"";
+  j += ",\"aroma\":\"" + String(aromaLock ? "OFF" : "ON") + "\",\"fanen\":\"" + String(fanEn ? "ON" : "OFF") + "\",\"fan\":" + String(fanSpeed) + ",\"fanover\":" + String(fanOverSec);
+  j += ",\"cycle\":" + String(cycleSec) + ",\"maxduty\":" + String(maxDutyPct) + ",\"rssi\":" + String(WiFi.RSSI()) + ",\"up\":" + String(millis() / 60000UL);
   j += ",\"scene_name\":\"" + jsonEsc(sn) + "\",\"led\":\"" + String(ledOn ? "ON" : "OFF") + "\",\"ledbri\":" + String(ledBri);
   j += ",\"ledfxname\":\"" + String(FX_NAMES[ledFx]) + "\"";
   j += ",\"ledrgb\":\"" + String((ledColor >> 16) & 255) + "," + String((ledColor >> 8) & 255) + "," + String(ledColor & 255) + "\"";
@@ -948,9 +978,17 @@ void setupWifi() {
   WiFi.setHostname(hostName.c_str());
   if (wifiSsid.length() == 0) { startAP(); return; }
   WiFi.mode(WIFI_STA);
-  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) { delay(250); Serial.print('.'); }
+  for (int pass = 0; pass < 2 && WiFi.status() != WL_CONNECTED; pass++) {
+    for (int n = 1; n <= 2 && WiFi.status() != WL_CONNECTED; n++) {
+      String sid = n == 1 ? wifiSsid : wifiSsid2, pw = n == 1 ? wifiPass : wifiPass2;
+      if (sid.length() == 0) continue;
+      Serial.printf("\nWLAN %d: %s", n, sid.c_str());
+      WiFi.begin(sid.c_str(), pw.c_str());
+      uint32_t t0 = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < (wifiSsid2.length() ? 12000 : 20000)) { delay(250); Serial.print('.'); }
+      if (WiFi.status() == WL_CONNECTED) wifiUsed = n; else WiFi.disconnect();
+    }
+  }
   if (WiFi.status() != WL_CONNECTED) { Serial.println("\nWLAN fehlgeschlagen"); startAP(); return; }
   WiFi.setSleep(false);
   Serial.printf("\nWLAN ok: %s  http://%s.local\n", WiFi.localIP().toString().c_str(), hostName.c_str());
@@ -984,12 +1022,14 @@ void updCheck() {
   updLastCheck = millis();
   WiFiClientSecure cl; cl.setInsecure();                  // TODO: Zertifikatsprüfung
   HTTPClient http; http.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS); http.setTimeout(10000);
-  if (!http.begin(cl, UPDATE_BASE_URL "/version.json")) { updState = "error: Verbindung"; return; }
+  String base = String(UPDATE_REPO_URL "/releases/download/") + upChan + "-latest";
+  if (!http.begin(cl, base + "/version.json")) { updState = "error: Verbindung"; return; }
   int code = http.GET();
   if (code == 200) {
     String b = http.getString();
     updLatest = jsonField(b, "version"); updNotes = jsonField(b, "notes");
-    updState = updLatest.length() ? (verNewer(updLatest, FW_VERSION) ? "available" : "current") : "error: Antwort";
+    bool other = upChan != String(FW_CHANNEL);
+    updState = updLatest.length() ? ((other || verNewer(updLatest, FW_VERSION)) ? "available" : "current") : "error: Antwort";
   } else updState = "error: HTTP " + String(code);
   http.end(); mqttStateDirty = true;
 }
@@ -998,7 +1038,7 @@ void updInstall() {
   WiFiClientSecure cl; cl.setInsecure();
   httpUpdate.setFollowRedirects(HTTPC_FORCE_FOLLOW_REDIRECTS);
   httpUpdate.rebootOnUpdate(true);
-  t_httpUpdate_return r = httpUpdate.update(cl, UPDATE_BASE_URL "/firmware.bin");
+  t_httpUpdate_return r = httpUpdate.update(cl, String(UPDATE_REPO_URL "/releases/download/") + upChan + "-latest/firmware.bin");
   if (r == HTTP_UPDATE_FAILED) updState = "error: " + httpUpdate.getLastErrorString();
   else if (r == HTTP_UPDATE_NO_UPDATES) updState = "current";
 }

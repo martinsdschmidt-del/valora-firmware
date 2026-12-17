@@ -5,9 +5,10 @@
 // ============================================================
 #pragma once
 
-#define FW_VERSION      "0.6.0"
+#define FW_VERSION      "0.7.0"
 #define DEFAULT_HOST    "valora"          // -> http://valora.local
-#define UPDATE_BASE_URL "https://github.com/martinsdschmidt-del/valora-firmware/releases/latest/download"   // Cloud-Updates
+#define UPDATE_REPO_URL "https://github.com/martinsdschmidt-del/valora-firmware"   // Cloud-Updates je Kanal: /releases/download/<kanal>-latest/
+#define FW_CHANNEL      "claude"    // Firmware-Linie: claude | codex
 #define OTA_PASSWORD    "valora"          // für Arduino-OTA-Updates
 #define AP_PASSWORD     "valora123"       // Setup-WLAN "Valora-Setup-XXXX"
 #define TZ_INFO         "CET-1CEST,M3.5.0,M10.5.0/3"   // Deutschland
