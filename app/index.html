@@ -98,6 +98,11 @@ input.sat::-moz-range-track{background:linear-gradient(90deg,#fff,var(--hc,#f00)
 .btn.pri{background:var(--acc);color:#1b140d}
 .btn.red{color:var(--bad)}
 .btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btns3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:8px 0 16px}.btns3 .btn{padding:11px 6px;font-size:14px}
+.btn.dis{opacity:.35}
+.trow{display:flex;align-items:center;gap:10px}
+.tst{font-size:13px;padding:4px 10px;border-radius:10px;background:var(--card2);color:var(--tx2);white-space:nowrap}.tst.on{background:var(--ok);color:#0f1f14;font-weight:600}
+.note{background:rgba(240,163,94,.12);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:13px;margin:0 0 12px}
 .field{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
 .field:last-child{border-bottom:0}
 .field label{color:var(--tx2);font-size:15px;white-space:nowrap}
@@ -283,6 +288,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
 
   <!-- HOME -->
   <section class="view act" id="v-home">
+    <div class="banner" id="lockBanner" onclick="toggleAroma()" style="cursor:pointer">Aromatisierung gesperrt – Valora macht nur Licht, die Mesh-Platinen bleiben aus. <b>Tippen zum Freigeben</b></div>
     <div class="hero" id="hero">
       <div id="heroArt"></div>
       <div class="heroTop"><span class="glass" id="heroPlace"></span><span class="glass" id="heroState"></span></div>
@@ -376,6 +382,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
       <div class="small muted" id="hvSub"></div>
       <div class="hvChips" id="hvChips"></div>
     </div>
+    <div class="card"><div class="field" style="margin:0"><label><b>Aromatisierung</b><div class="small muted" id="aromaSub" style="margin-top:2px"></div></label><button class="tog" id="fAroma" onclick="toggleAroma()"></button></div></div>
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><span class="gt"><b>Name &amp; Raum</b><span id="sumDev"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 <div class="field"><label>Name</label><input type="text" id="fName" maxlength="24" onchange="api('/api/set',{name:this.value})"></div>
       <div class="field"><label>Raum</label><input type="text" id="fRoom" maxlength="24" onchange="api('/api/set',{room:this.value})"></div>
@@ -395,6 +402,13 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
       <div class="field"><label>Lüfter</label><div class="sl" style="width:60%"><input type="range" min="20" max="100" step="5" id="fFan" oninput="slv(this,' %')" onchange="api('/api/set',{fan:this.value})"><span class="v"></span></div></div>
       <div class="field"><label>Leise-Modus</label><button class="tog" id="fQuiet" onclick="tog(this,'quiet')"></button></div>
     
+    </div></details>
+    <details class="grp" id="grpTest"><summary><span class="gi"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 14h9"/></svg></span><span class="gt"><b>Testmodus &amp; Anschlüsse</b><span id="sumTest"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
+    <div class="small muted" style="margin:0 4px 12px">Jeder Ausgang einzeln, ohne Lüfter-Nachlauf. Zum Nachmessen: Multimeter an die grüne Klemme des Moduls (PWM gegen GND). An = ca. 3,3 V.</div>
+    <div id="testList"></div>
+    <button class="btn red" onclick="tAll()">Alles stoppen</button>
+    <h3 style="margin:18px 4px 8px;font-size:15px">Anschlüsse am ESP32</h3>
+    <div class="card kv" id="pinList"></div>
     </div></details>
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span><span class="gt"><b>Licht &amp; Touch</b><span id="sumLight"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 
@@ -441,7 +455,6 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg></span><span class="gt"><b>Info &amp; System</b><span id="sumInfo"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 <div class="card kv" id="info"></div>
     <button class="btn red" onclick="restartDev()">Gerät neu starten</button>
-      <button class="btn red" onclick="restartDev()">Gerät neu starten</button>
     </div></details>
   </section>
 </div>
@@ -473,7 +486,7 @@ let demo = false, okOnce = false, fails = 0, pollT = null, pending = {};
 function base() { const h = devices[curDev].host; return h ? "http://" + h : ""; }
 
 async function api(path, params, quiet) {
-  if (demo) { const r = Demo.handle(path, params || {}); S = r; render(); return r; }
+  if (demo) { const r = Demo.handle(path, params || {}); if (r && r.ch) { S = r; render(); } return r; }
   const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 5000);
   try {
     const opt = { signal: ctl.signal, cache: "no-store" };
@@ -558,6 +571,7 @@ function render() {
   if (S.timer > 0) { ti.style.display = "block"; ti.textContent = "Schaltet ab in " + Math.ceil(S.timer / 60) + " min · tippe erneut zum Abbrechen"; }
   else if (S.boost > 0) { ti.style.display = "block"; ti.textContent = "Boost aktiv – noch " + Math.ceil(S.boost / 60) + " min"; }
   else ti.style.display = "none";
+  $("lockBanner").style.display = S.alock ? "block" : "none";
   renderHome();
   // nächster Zeitplan
   const sch = parseSched(S.sched).filter(s => s.on);
@@ -638,6 +652,7 @@ function renderDev() {
   setTog("fQuiet", S.quiet);
   setTog("fStatusLed", S.statusled);
   renderNfc();
+  renderTest();
   renderUpd();
   renderDevSum();
   $("touchLive").textContent = (S.touch || []).map(v => (v > 0 ? "+" : "") + v + "%").join("  ");
@@ -819,7 +834,7 @@ function renderHome() {
   }
   hero.classList.toggle("off", !S.power);
   $("pwBtn").classList.toggle("on", S.power);
-  $("heroState").textContent = S.power ? (S.boost > 0 ? "Boost" : (S.active >= 0 && S.ch[S.active] ? "dosiert " + S.ch[S.active].name : "läuft")) : "aus";
+  $("heroState").textContent = S.power ? (S.alock ? "nur Licht" : S.boost > 0 ? "Boost" : (S.active >= 0 && S.ch[S.active] ? "dosiert " + S.ch[S.active].name : "läuft")) : "aus";
   $("heroMix").innerHTML = S.mix.map((m, i) => m > 0 ? `<span><i style="background:#${S.ch[i].color}"></i>${esc(S.ch[i].name)} ${Math.round(m / mixSum(S.mix) * 100)}%</span>` : "").join("");
   // Szenen-Karussell
   const ok = LIB.filter(s => sceneOk(s, set));
@@ -1200,7 +1215,52 @@ function delSched(i) { const a = parseSched(S.sched); a.splice(i, 1); api("/api/
 
 /* Kartuschen & Kalibrierung */
 function chSet(i, p) { p.ch = i; api("/api/channel", p); }
-function testCh(i, sec) { api("/api/test", { ch: i, sec }); toast(S.ch[i].name + ": Pumpe läuft " + sec + " s"); }
+async function testCh(i, sec) { if (S.alock) { toast("Aromatisierung ist gesperrt"); return; } const j = await api("/api/test", { ch: i, sec }); if (j && j.error) toast(j.error); else if (j) toast(S.ch[i].name + ": läuft " + sec + " s"); }
+/* ================= Aromatisierung sperren ================= */
+function setLock(on) { api("/api/set", { alock: on ? 1 : 0 }); toast(on ? "Aromatisierung gesperrt – nur Licht" : "Aromatisierung freigegeben"); }
+function toggleAroma() {
+  if (!S) return;
+  if (S.alock) { if (confirm("Aromatisierung freigeben?\n\nNur mit eingesetzten Flaschen und feuchtem Docht – trocken gehen die Mesh-Plättchen kaputt.")) setLock(0); }
+  else setLock(1);
+}
+/* ================= Testmodus ================= */
+const MOS_POS = ["MOSFET 1 (unten)", "MOSFET 2", "MOSFET 3", "MOSFET 4"];
+function pinsOf() { return S.pins || { ch: [4, 5, 6, 7], fan: 15, fanHz: 25000, led: 17, logo: 18, touch: [11, 12, 13] }; }
+function renderTest() {
+  const P = pinsOf(), lock = !!S.alock;
+  setTog("fAroma", !lock);
+  $("aromaSub").textContent = lock ? "Gesperrt: nur Licht, Mesh-Platinen bleiben aus" : "Aktiv: Valora beduftet, wenn eingeschaltet";
+  const L = $("testList"), key = lock + "|" + S.fan + "|" + S.ch.map(c => c.name).join();
+  if (L._k !== key) {
+    L._k = key;
+    let h = lock ? '<div class="note">Aromatisierung ist gesperrt – Mesh-Tests sind aus. Zum Testen oben freigeben (nur mit Flasche und feuchtem Docht).</div>' : '<div class="note">Mesh-Platinen nur mit Flasche und feuchtem Docht testen – trocken gehen sie kaputt.</div>';
+    S.ch.forEach((c, i) => {
+      const d = lock ? " dis" : "";
+      h += `<div class="trow"><div class="grow"><b>Flasche ${i + 1} · ${esc(c.name)}</b><div class="small muted">GPIO ${P.ch[i]} · ${MOS_POS[i]} · Mesh-Platine</div></div><span class="tst" id="ts${i}">aus</span></div>
+      <div class="btns3"><button class="btn${d}" onclick="tOut(${i},3)">3 s</button><button class="btn${d}" onclick="tOut(${i},10)">10 s</button><button class="btn" onclick="tStop()">Stop</button></div>`;
+    });
+    h += `<div class="trow"><div class="grow"><b>Lüfter</b><div class="small muted">GPIO ${P.fan} · MOSFET 5 (ganz oben) · PWM ${P.fanHz >= 1000 ? P.fanHz / 1000 + " kHz" : P.fanHz + " Hz"}</div></div><span class="tst" id="tsF">aus</span></div>
+      <div class="btns3"><button class="btn" onclick="tFan(100,15)">100 %</button><button class="btn" onclick="tFan(${S.fan},15)">${S.fan} %</button><button class="btn" onclick="tFan(0,0)">Stop</button></div>
+      <div class="small muted" style="margin:-8px 4px 14px">100 % = Dauersignal ohne PWM. Läuft der Lüfter nur bei 100 %, liegt es an der PWM-Frequenz.</div>`;
+    L.innerHTML = h;
+  }
+  S.ch.forEach((c, i) => { const e = $("ts" + i); if (!e) return; const on = S.test === i; e.classList.toggle("on", on); e.textContent = on ? "an · " + Math.max(0, S.testLeft) + " s" : (S.active === i ? "dosiert" : "aus"); });
+  const f = $("tsF"); if (f) { const on = S.fanOut > 0; f.classList.toggle("on", on); f.textContent = on ? "an · " + S.fanOut + " %" + (S.fanTest > 0 ? " · " + S.fanTest + " s" : "") : "aus"; }
+  $("sumTest").textContent = S.test >= 0 ? "Flasche " + (S.test + 1) + " läuft" : (S.fanTest > 0 ? "Lüfter-Test läuft" : "Ausgänge einzeln schalten · Pinbelegung");
+  const n = P.nfc;
+  $("pinList").innerHTML = [["Flasche 1–4 (Mesh)", "GPIO " + P.ch.join(", ")], ["Lüfter", "GPIO " + P.fan], ["LED-Halo", "GPIO " + P.led], ["Logo-LEDs", "GPIO " + P.logo],
+    ["Touch − / ⏻ / +", "GPIO " + (P.touch || []).join(" / ")],
+    ...(n ? [["NFC SCK / MOSI / MISO", n.sck + " / " + n.mosi + " / " + n.miso], ["NFC RST", "GPIO " + n.rst], ["NFC SDA", n.ss.map((v, i) => v >= 0 ? "Platz " + (i + 1) + ": " + v : "").filter(Boolean).join(" · ") || "–"]] : []),
+    ["Strom", "5V-Pin + GND (Leiste B)"]].map(([a, b]) => `<div>${a}</div><div>${esc(String(b))}</div>`).join("");
+}
+async function tOut(i, sec) {
+  if (S.alock) { toast("Aromatisierung ist gesperrt"); return; }
+  const j = await api("/api/test", { ch: i, sec, solo: 1 });
+  if (j && j.error) toast(j.error); else if (j) toast("Flasche " + (i + 1) + " an · GPIO " + pinsOf().ch[i] + " · " + sec + " s");
+}
+function tStop() { api("/api/test", { ch: -1 }); }
+function tFan(pct, sec) { api("/api/fantest", { sec, pct }); toast(sec ? "Lüfter " + pct + " % · GPIO " + pinsOf().fan + " · " + sec + " s" : "Lüfter aus"); }
+function tAll() { api("/api/stopall", {}); toast("Alles aus"); }
 function refill(i) { if (confirm(S.ch[i].name + " als voll markieren?")) { api("/api/refill", { ch: i }); toast("Füllstand zurückgesetzt"); } }
 let cal = null;
 function openCalib() {
@@ -1273,11 +1333,11 @@ const Demo = (() => {
     rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "mqtt", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
     ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
     { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
-    active: -1, test: -1, testLeft: 0, uptime: 93784, detect: "nfc", nfc: [{ ok: true, uid: "04A1B2C3D4E5F6", known: true }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }],
+    active: -1, test: -1, testLeft: 0, alock: false, solo: false, fanOut: 0, fanTest: 0, pins: { ch: [4, 5, 6, 7], fan: 15, fanHz: 25000, led: 17, logo: 18, touch: [11, 12, 13], nfc: { sck: 40, mosi: 41, miso: 42, rst: 38, ss: [39, -1, -1, -1] } }, uptime: 93784, detect: "nfc", nfc: [{ ok: true, uid: "04A1B2C3D4E5F6", known: true }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }],
     scenes: "Morning Breeze|50,40,10,0|55|FFE2A8",
     sched: "31,06:30,08:00,0,0,1;127,19:30,22:00,2,40,1"
   };
-  let t0 = Date.now(), timerEnd = 0, boostEnd = 0, boostSaved = -1, testEnd = 0;
+  let t0 = Date.now(), timerEnd = 0, boostEnd = 0, boostSaved = -1, testEnd = 0, fanEnd = 0, fanPct = 0;
   function tick() {
     const now = Date.now(); const d = new Date(); st.time = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
     st.uptime = 93784 + Math.floor((now - t0) / 1000);
@@ -1285,8 +1345,11 @@ const Demo = (() => {
     st.boost = boostEnd ? Math.max(0, Math.round((boostEnd - now) / 1000)) : 0; if (boostEnd && !st.boost) { boostEnd = 0; st.intensity = boostSaved; boostSaved = -1; }
     if (testEnd && now > testEnd) { testEnd = 0; st.test = -1; }
     st.testLeft = testEnd ? Math.round((testEnd - now) / 1000) : 0;
-    if (st.power && st.test < 0) { const ph = Math.floor(now / 2500) % 6; const act = st.mix.map((m, i) => m > 0 ? i : -1).filter(i => i >= 0); st.active = ph < act.length ? act[ph] : -1; } else st.active = st.test;
+    if (fanEnd && now > fanEnd) fanEnd = 0;
+    st.fanTest = fanEnd ? Math.round((fanEnd - now) / 1000) : 0;
+    if (st.power && !st.alock && st.test < 0) { const ph = Math.floor(now / 2500) % 6; const act = st.mix.map((m, i) => m > 0 ? i : -1).filter(i => i >= 0); st.active = ph < act.length ? act[ph] : -1; } else st.active = st.test;
     st.ch.forEach((c, i) => { if (st.active === i) c.used = Math.min(c.cap, c.used + 0.002); c.level = Math.max(0, (c.cap - c.used) / c.cap * 100); });
+    st.fanOut = fanEnd ? fanPct : (st.active >= 0 && !(st.test >= 0 && st.solo) ? st.fan : 0);
     st.touch = st.touch.map(() => Math.round((Math.random() - 0.5) * 10) / 10);
     return JSON.parse(JSON.stringify(st));
   }
@@ -1300,14 +1363,16 @@ const Demo = (() => {
         else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
         else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
         else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
-        else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
+        else if (k === "alock") { st.alock = v === "1"; if (st.alock) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
       }
     } else if (path === "/api/scenes") st.scenes = p.data;
     else if (path === "/api/sched") st.sched = p.data;
     else if (path === "/api/nfc/learn") { const c = st.ch[+p.ch]; c.scent = p.scent; c.name = p.name; c.color = p.color; st.nfc[+p.ch].known = true; }
     else if (path === "/api/channel") { const c = st.ch[+p.ch]; if (p.name) c.name = p.name; if (p.color) c.color = p.color.toUpperCase(); if (p.cap) c.cap = +p.cap; if (p.flow) c.flow = +p.flow; if (p.str) c.str = +p.str; if (p.scent !== undefined) c.scent = p.scent; }
     else if (path === "/api/refill") st.ch[+p.ch].used = 0;
-    else if (path === "/api/test") { if (+p.ch >= 0) { st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
+    else if (path === "/api/test") { if (+p.ch >= 0) { if (st.alock) return { error: "Aromatisierung gesperrt" }; st.solo = p.solo == 1; st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
+    else if (path === "/api/fantest") { fanPct = +p.pct || st.fan; fanEnd = +p.sec > 0 ? Date.now() + p.sec * 1000 : 0; }
+    else if (path === "/api/stopall") { st.test = -1; testEnd = 0; fanEnd = 0; }
     else if (path === "/api/mqtt") { st.mqtt.en = p.en == 1; st.mqtt.host = p.host; st.mqtt.port = +p.port; st.mqtt.user = p.user; }
     else if (path === "/api/wifi") { st.ssid = p.ssid; st.host = p.host; }
     else if (path === "/api/update/check") { st.upd = { latest: "0.3.7", notes: "Demo: neue Lichteffekte", state: "available" }; }
