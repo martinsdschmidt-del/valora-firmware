@@ -90,6 +90,7 @@ uint32_t fanTestEnd = 0; int fanTestPct = 100;   // Lüfter-Test
 int   fanOutPct = 0;             // aktueller Lüfter-Ausgang in % (0 = aus)
 int   fanHz = FAN_PWM_FREQ;      // PWM-Frequenz Lüfter (in der App einstellbar)
 int   fanOverSec = FAN_OVERRUN_MS / 1000;   // Nachlauf nach dem letzten Impuls
+bool  fanEn = true;              // Lüfter überhaupt benutzen
 
 // Infrastruktur
 WebServer server(80);
@@ -160,6 +161,7 @@ void loadPrefs() {
   aromaLock = prefs.getBool("al", false);
   fanHz = prefs.getInt("fh", FAN_PWM_FREQ);
   fanOverSec = prefs.getInt("fo", FAN_OVERRUN_MS / 1000);
+  fanEn = prefs.getBool("fe", true);
   otaPw = prefs.getString("op", OTA_PASSWORD);
   logoBri = prefs.getInt("gb", 50);
   touchTh = prefs.getInt("tt", 6);
@@ -210,7 +212,7 @@ void savePrefs() {
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
-  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putBool("fe", fanEn); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
   prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
   prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
   prefs.end();
@@ -249,7 +251,7 @@ void fanWrite(bool on, int pct) {
 }
 void fanAuto(bool on) {                                       // Automatik, außer ein Lüfter-Test läuft
   if (fanTestEnd) { if ((int32_t)(millis() - fanTestEnd) < 0) { fanWrite(true, fanTestPct); return; } fanTestEnd = 0; }
-  fanWrite(on, fanSpeed);
+  fanWrite(on && fanEn, fanSpeed);
 }
 
 // ---------------------------------------------------------------- Szenen
@@ -315,9 +317,9 @@ void doseLoop() {
     fanAuto(!testSolo);
     return;
   }
-  if (!power || aromaLock) {                                  // aus oder gesperrt: nicht dosieren (Licht läuft weiter)
+  if (!power || aromaLock) {                                  // aus oder gesperrt: alles sofort aus (Licht läuft weiter)
     if (dState != D_IDLE || curCh >= 0) stopDosing();
-    fanAuto(now - lastPulseEnd < (uint32_t)fanOverSec * 1000UL);
+    fanAuto(false);
     return;
   }
   switch (dState) {
@@ -349,7 +351,7 @@ void setPower(bool on) {
   if (on == power) return;
   power = on;
   if (on) { cycleStart = millis() - (uint32_t)cycleSec * 1000UL; dState = D_IDLE; }
-  else { stopDosing(); timerOffAt = 0; if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } }
+  else { stopDosing(); lastPulseEnd = millis() - (uint32_t)fanOverSec * 1000UL; fanTestEnd = 0; fanAuto(false); timerOffAt = 0; if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } }
   markDirty();
 }
 
@@ -564,6 +566,7 @@ bool applySetting(const String &k, const String &v) {
 #endif
     markDirty(); return true; }
   if (k == "fanover") { fanOverSec = constrain(v.toInt(), 0, 120); markDirty(); return true; }
+  if (k == "fanen") { fanEn = v == "1" || v == "ON" || v == "on"; if (!fanEn) { fanTestEnd = 0; fanWrite(false, 0); } markDirty(); mqttStateDirty = true; return true; }
   if (k == "quiet") { quiet = v == "1" || v == "ON"; markDirty(); return true; }
   if (k == "fan") { fanSpeed = constrain(v.toInt(), 20, 100); markDirty(); return true; }
   if (k == "led") { ledOn = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
@@ -698,7 +701,7 @@ String stateJson() {
   j += ",\"mqtt\":{\"en\":" + String(mqttEn ? "true" : "false") + ",\"host\":\"" + jsonEsc(mqttHost) + "\",\"port\":" + String(mqttPort) + ",\"user\":\"" + jsonEsc(mqttUser) + "\",\"connected\":" + String(mqtt.connected() ? "true" : "false") + "}";
   j += ",\"upd\":{\"latest\":\"" + jsonEsc(updLatest) + "\",\"notes\":\"" + jsonEsc(updNotes) + "\",\"state\":\"" + jsonEsc(updState) + "\"}";
   j += ",\"alock\":" + String(aromaLock ? "true" : "false") + ",\"solo\":" + String(testSolo ? "true" : "false");
-  j += ",\"fanhz\":" + String(fanHz) + ",\"fanover\":" + String(fanOverSec) + ",\"mesh\":" + String(ATOMIZER_MESH ? "true" : "false");
+  j += ",\"fanhz\":" + String(fanHz) + ",\"fanover\":" + String(fanOverSec) + ",\"fanen\":" + String(fanEn ? "true" : "false") + ",\"mesh\":" + String(ATOMIZER_MESH ? "true" : "false");
   j += ",\"fanOut\":" + String(fanOutPct) + ",\"fanTest\":" + String(fanTestEnd && (int32_t)(fanTestEnd - now) > 0 ? (int)((fanTestEnd - now + 999) / 1000) : 0);
   j += ",\"pins\":{\"ch\":[" + String(PUMP_PINS[0]) + "," + String(PUMP_PINS[1]) + "," + String(PUMP_PINS[2]) + "," + String(PUMP_PINS[3]) + "],\"fan\":" + String(FAN_PWR_PIN) + ",\"fanHz\":" + String(fanHz) + ",\"led\":" + String(LED_PIN) + ",\"logo\":" + String(LOGO_PIN)
     + ",\"touch\":[" + String(TOUCH_PINS[0]) + "," + String(TOUCH_PINS[1]) + "," + String(TOUCH_PINS[2]) + "]"
