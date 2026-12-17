@@ -106,7 +106,10 @@ def run(pw):
     assert t.request.get(url + '/klassisch').body() == classic.encode()
     reload()
     assert ev('[Object.keys(SCENTS).length,LIB.length,KITS.length]') == [15, 41, 5]
-    assert ev('document.fonts.check("30px Fraunces","ÄÖÜäöüß0123456789")')
+    assert ev('async()=> (await document.fonts.load("650 30px Manrope","ÄÖÜäöüß0123456789")).length===1')
+    assert ev("""async()=>{const img=new Image();
+      img.src=getComputedStyle(q('#world .photo')).backgroundImage.slice(5,-2);
+      await img.decode();return img.naturalWidth===img.naturalHeight&&img.naturalWidth>=1024}""")
     assert ev('S.fw') in Path('firmware/valora/config.h').read_text()
     assert t.request.post(url+'/api/channel', form={'ch': 4}).status == 400
     assert t.request.post(url+'/api/scenes', form={'data': 'x'*3001}).status == 400
@@ -121,15 +124,29 @@ def run(pw):
             ev(f"go('{page}')")
             if page == 'home':
                 t.wait_for_timeout(1050)
+            elif shots:
+                t.wait_for_timeout(300)
             snap(page)
+            if page == 'home':
+                click('#cartridges')
+                snap('cartridges')
+                assert t.locator('#flacons button').count()==4
+                click('#flacons button:nth-child(3)')
+                assert ev("modalName==='slot2'")
+                ev('dismiss()')
+                click('[aria-label="Nächste Szene ansehen"]')
+                if shots:
+                    t.wait_for_timeout(570)
+                snap('preview')
+                click('[aria-label="Zur laufenden Auswahl"]')
         if shots:
             for art in ev('Array.from(new Set(LIB.map(s=>s.art)))'):
                 ev("a=>{trip=LIB.findIndex(s=>s.art===a);updateTravel()}", art)
-                t.wait_for_timeout(350)
+                t.wait_for_timeout(550)
                 snap(art)
         if shots:
             ev('tripList=LIB;trip=0;updateTravel()')
-            t.wait_for_timeout(380)
+            t.wait_for_timeout(550)
             snap('travel')
         for fn in ['catalog','collections','custom','editScene','importRecipe','editPlan','rooms','identity','dosing','tests','touch','slot(0)','scents(1,false)','calibrate(2)','info','mqtt','wifi','firmware','timerMenu']:
             ev(fn if fn.endswith(')') else fn+'()')
@@ -161,6 +178,34 @@ def run(pw):
     print('Layout und Dialoge OK', flush=True)
     t.set_viewport_size(dict(width=393,height=852))
     reload()
+    # Vorschau per Geste darf weder einschalten noch die Intensität ändern.
+    requests.clear()
+    def swipe(selector):
+        box=t.locator(selector).bounding_box()
+        x,y=box['x']+box['width']*.75,box['y']+box['height']*.43
+        t.mouse.move(x,y)
+        t.mouse.down()
+        t.mouse.move(x-110,y+4,steps=6)
+        t.mouse.up()
+    swipe('#face')
+    drain()
+    assert ev("peek==='Tropical Escape'&&S.scene===0&&S.intensity===55") and not requests
+    swipe('#current')
+    assert ev("peek==='Coastal Walk'&&page==='home'") and not requests
+    click('[aria-label="Vorige Szene ansehen"]')
+    post('!#previewing .primary',scene=1,power=1)
+    assert ev("S.scene===1&&S.intensity===65&&!peek")
+    click('#current')
+    assert ev("page==='scenes'&&trip===1")
+    swipe('#travel')
+    assert ev('trip===2')
+    click('#reel button:first-child')
+    post('!#destination .primary',scene=0,power=1)
+    click('#nextPlan')
+    click('#week button:last-child')
+    assert ev('focusDay===6')
+    click('.back')
+    assert ev("page==='home'")
     post('!#power',power=0)
     assert not ev('S.power')
     post('!#pads button:nth-child(2)',power=1)

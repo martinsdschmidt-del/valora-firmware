@@ -12,28 +12,38 @@ Bei jedem Push mit neuer `FW_VERSION` in `firmware/valora/config.h` baut GitHub 
 und veröffentlicht `firmware.bin` + `version.json` als Release. Die Valora prüft alle 6 Stunden
 (oder per „Nach Updates suchen“ in der App) und installiert erst nach Bestätigung in der App.
 
-## Die neue App
+## Die neue App ab Version 0.6.0
 
 Öffne nach dem Update http://valora.local im selben WLAN. Auf dem iPhone kannst du die App
 in Safari mit „Teilen → Zum Home-Bildschirm“ ablegen. Im Setup-WLAN erscheint zuerst
 die WLAN-Einrichtung. Die App läuft ohne externe Ressourcen, auch ohne Internet.
 
-- **Raum** zeigt Licht, Füllstände und den zuletzt gemeldeten Nebelstoß. Auf dem
-  Gerät nach oben oder unten ziehen oder mit dem Regler die Intensität ändern.
-  Die Touch-Symbole sind auch in der App bedienbar. Unter zwei Sekunden lange Stöße
+- **Raum** zeigt deinen Diffusor vor dem Motiv der gewählten Szene. Wische auf dem
+  Gerät oder dem Titel nach links oder rechts, um eine Szene anzusehen. Die Pfeile
+  führen zur selben Vorschau. „Szene starten“ wendet die Mischung und das Licht an
+  und schaltet das Gerät ein. Mit dem Kreuz kehrst du zur aktuellen Anzeige zurück.
+- **Intensität** steuerst du mit dem Regler, durch senkrechtes Ziehen am Gerät
+  oder mit Plus und Minus im Holzstreifen. Die große Taste in der Mitte schaltet
+  das Gerät ein und aus. Daneben findest du Timer, Boost, Licht und Mixer.
+  Die App zeigt den zuletzt gemeldeten Nebelstoß. Unter zwei Sekunden lange Stöße
   können zwischen die Statusabfragen fallen. Der Halo wird lokal berechnet, seine
   Phase und zufällige Effekte können vom Gerät abweichen.
-- **Reisen** bietet 41 Motive und Mischungen in fünf Kollektionen. Wische zwischen
-  Reisezielen oder öffne die Liste. „Eigene“ verwaltet deine Rezepte und VALORA1-Codes.
-  Das Gerät speichert bis zu 16 Szenen einschließlich eigener Rezepte.
-- **Mixer**, **Licht** und **Zeitplan** steuern Mischung, Halo und Tagesablauf.
+- **Duftreisen** verbindet 41 Szenen mit 16 eingebetteten Motiven. Tippe auf den
+  Szenennamen oder öffne „Duftreisen“. Über „Alle Szenen“ kannst du nach verfügbaren
+  Mischungen oder einer der fünf Kollektionen filtern. Unter „Eigene Szenen“
+  verwaltest du Rezepte und VALORA1-Codes. Das Gerät speichert bis zu 16 Szenen
+  einschließlich eigener Rezepte.
+- **Mixer** zeigt die vier Duftfarben in einer Kugel. Ziehe die Perle zu einem
+  Duft oder stelle die Anteile einzeln ein. Unter **Licht** siehst du die Vorschau
+  aller 16 Effekte. Wische auf dem Smartphone durch die Effektleiste.
+- **Zeitplan** zeigt die Zeitblöcke des ausgewählten Wochentags im Tagesbogen.
   Ziehen am Bogen verschiebt einen Zeitblock. Die Firmware prüft Anfang und Ende
   nur an markierten Wochentagen. Für einen Zeitraum über Mitternacht muss auch
   der Folgetag ausgewählt sein, damit Valora ausschaltet.
 - Beim Szenenwechsel im Speicher werden betroffene Zeitpläne vor dem Umordnen pausiert.
   Pläne ohne passende Szene bleiben deaktiviert. Derselbe Browser merkt sich bei unverändertem Plan die fehlende Szene und ordnet sie beim Wiedereinsetzen wieder zu. Prüfe den Plan vor dem erneuten Aktivieren.
-- Über das Reglersymbol oben rechts erreichst du die Geräteeinstellungen. Tippe auf
-  eine Flasche zum Anlernen, Nachfüllen oder Kalibrieren. Teste Mesh-Plättchen nur mit
+- Über das Reglersymbol oben rechts erreichst du die Geräteeinstellungen. Tippe im Raum
+  unter „Kartuschen“ auf eine Flasche zum Anlernen, Nachfüllen oder Kalibrieren. Teste Mesh-Plättchen nur mit
   eingesetzter Flasche und feuchtem Docht. „Alles stoppen“ beendet Tests. Für den
   normalen Betrieb gibt es die Ein/Aus-Taste und die Duftsperre.
 - Die klassische Ansicht aus v0.4.8 liegt unter http://valora.local/klassisch und ist
@@ -47,7 +57,8 @@ Veröffentliche im Notfall den alten Stand mit einer neuen, höheren Versionsnum
 
 ## Lokale Entwicklung und Test
 
-Die eigenständige App steht in `app/index.html`. Fraunces ist als WOFF2-Teilmenge
+Die eigenständige App steht in `app/index.html`. Die 16 Motive sind zusammen als
+AVIF eingebettet. Die Schrift Manrope ist als WOFF2-Teilmenge
 eingebettet (Lizenz in `app/OFL.txt`). Die klassische Datei bleibt unverändert.
 Nach jeder Änderung den Header einschließlich Icon neu erzeugen.
 
