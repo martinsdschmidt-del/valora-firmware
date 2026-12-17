@@ -5,7 +5,7 @@
 // ============================================================
 #pragma once
 
-#define FW_VERSION      "0.4.6"
+#define FW_VERSION      "0.4.7"
 #define DEFAULT_HOST    "valora"          // -> http://valora.local
 #define UPDATE_BASE_URL "https://github.com/martinsdschmidt-del/valora-firmware/releases/latest/download"   // Cloud-Updates
 #define OTA_PASSWORD    "valora"          // für Arduino-OTA-Updates
@@ -30,7 +30,7 @@ static const uint8_t TOUCH_PINS[3] = {11, 12, 13}; // Pads: [-]  [Power]  [+]
 // ---------------- Dosierung ----------------
 #define PUMP_PWM_FREQ   20000  // Hz, oberhalb Hörbereich
 #define PUMP_QUIET_DUTY 185    // 0..255 im Leise-Modus (~72 %)
-#define FAN_PWM_FREQ    25000
+#define FAN_PWM_FREQ    500    // Hz – Optokoppler-Module kommen bei 25 kHz nicht mit (in der App einstellbar)
 #define ATOMIZER_MESH   1      // 1 = Ultraschall-Mesh-Module (nur ein/aus, kein PWM), 0 = Luftpumpen
 #if ATOMIZER_MESH
 #define MIN_PULSE_S     1.00f  // Mesh-Platine braucht kurz zum Anschwingen

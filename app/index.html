@@ -343,7 +343,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
     <div class="card" id="mixers"></div>
     <div class="card">
       <div class="field"><label>Automatisch auf 100 %</label><button class="tog on" id="autoNorm" onclick="this.classList.toggle('on')"></button></div>
-      <div class="small muted">Die Anteile sind Duftanteile. Die Firmware rechnet sie über Pumpenleistung und Duftstärke jeder Kartusche in Impulszeiten um.</div>
+      <div class="small muted">Die Anteile sind Duftanteile. Die Firmware rechnet sie über Durchsatz und Duftstärke jeder Kartusche in Nebelzeiten um.</div>
     </div>
     <div class="btns"><button class="btn" onclick="evenMix()">Gleichverteilen</button><button class="btn pri" onclick="saveSceneFromMix()">Als Szene sichern</button></div>
   </section>
@@ -389,7 +389,7 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
     </div></details>
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><rect x="7" y="3" width="10" height="18" rx="3"/><path d="M7 11h10"/></svg></span><span class="gt"><b>Kartuschen</b><span id="sumKart"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 <div id="chCfg"></div>
-    <button class="btn" onclick="openCalib()">Pumpen kalibrieren (Waage)</button>
+    <button class="btn" onclick="openCalib()">Durchsatz kalibrieren (Waage)</button>
     </div></details>
     <details class="grp" id="grpNfc" style="display:none"><summary><span class="gi"><svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 10a3 3 0 0 1 0 4M11 9a5 5 0 0 1 0 6"/></svg></span><span class="gt"><b>Flaschen anlernen (NFC)</b><span id="sumNfc"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
     <div class="small muted" style="margin:0 4px 10px">Flasche mit Aufkleber auf den Leser stellen (Aufkleber höchstens 1–2 cm über dem Leser), dann hier auf „Anlernen“ tippen und den Duft wählen. Valora erkennt die Flasche danach automatisch.</div>
@@ -398,9 +398,12 @@ body::before{content:"";position:fixed;left:0;right:0;top:0;height:70vh;backgrou
     <details class="grp"><summary><span class="gi"><svg viewBox="0 0 24 24"><path d="M12 3v18M5 8l7-5 7 5"/><circle cx="12" cy="15" r="3"/></svg></span><span class="gt"><b>Dosierung &amp; Lüfter</b><span id="sumDos"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
 
       <div class="field"><label>Zyklus</label><div class="sl" style="width:60%"><input type="range" min="10" max="120" step="5" id="fCycle" oninput="slv(this,' s')" onchange="api('/api/set',{cycle:this.value})"><span class="v"></span></div></div>
-      <div class="field"><label>Max. Pumpenzeit</label><div class="sl" style="width:60%"><input type="range" min="5" max="50" step="1" id="fDuty" oninput="slv(this,' %')" onchange="api('/api/set',{maxduty:this.value})"><span class="v"></span></div></div>
-      <div class="field"><label>Lüfter</label><div class="sl" style="width:60%"><input type="range" min="20" max="100" step="5" id="fFan" oninput="slv(this,' %')" onchange="api('/api/set',{fan:this.value})"><span class="v"></span></div></div>
-      <div class="field"><label>Leise-Modus</label><button class="tog" id="fQuiet" onclick="tog(this,'quiet')"></button></div>
+      <div class="field"><label>Max. Nebelzeit</label><div class="sl" style="width:60%"><input type="range" min="5" max="100" step="5" id="fDuty" oninput="slv(this,' %')" onchange="api('/api/set',{maxduty:this.value})"><span class="v"></span></div></div>
+      <div class="small muted" style="margin:-4px 4px 10px">Anteil des Zyklus, der bei 100 % Intensität vernebelt wird. 30 s Zyklus und 60 % = bis zu 18 s Nebel.</div>
+      <div class="field"><label>Lüfter</label><div class="sl" style="width:60%"><input type="range" min="10" max="100" step="5" id="fFan" oninput="slv(this,' %')" onchange="api('/api/set',{fan:this.value})"><span class="v"></span></div></div>
+      <div class="field"><label>Lüfter-Nachlauf</label><div class="sl" style="width:60%"><input type="range" min="0" max="60" step="1" id="fOver" oninput="slv(this,' s')" onchange="api('/api/set',{fanover:this.value})"><span class="v"></span></div></div>
+      <div class="small muted" style="margin:-4px 4px 10px">Wie lange der Lüfter nach dem Nebel weiterläuft. 0 = sofort aus.</div>
+      <div class="field" id="rowQuiet"><label>Leise-Modus</label><button class="tog" id="fQuiet" onclick="tog(this,'quiet')"></button></div>
     
     </div></details>
     <details class="grp" id="grpTest"><summary><span class="gi"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/><path d="M7.5 14h9"/></svg></span><span class="gt"><b>Testmodus &amp; Anschlüsse</b><span id="sumTest"></span></span><svg class="chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></summary><div class="gb">
@@ -635,7 +638,7 @@ function renderDev() {
       <div class="field"><label>Name</label><input type="text" id="cn${i}" maxlength="20" onchange="chSet(${i},{name:this.value})"></div>
       <div class="field"><label>Farbe</label><input type="color" id="cc${i}" onchange="chSet(${i},{color:this.value.slice(1)})"></div>
       <div class="field"><label>Füllmenge (ml)</label><input type="number" id="ccap${i}" step="1" onchange="chSet(${i},{cap:this.value})"></div>
-      <div class="field"><label>Pumpe (ml/h)</label><input type="number" id="cfl${i}" step="0.05" onchange="chSet(${i},{flow:this.value})"></div>
+      <div class="field"><label>Durchsatz (ml/h)</label><input type="number" id="cfl${i}" step="0.05" onchange="chSet(${i},{flow:this.value})"></div>
       <div class="field"><label>Duftstärke ×</label><input type="number" id="cst${i}" step="0.1" onchange="chSet(${i},{str:this.value})"></div>
       <div class="btns" style="margin-top:10px"><button class="btn" onclick="testCh(${i},5)">Test 5 s</button><button class="btn" onclick="testCh(${i},30)">Entlüften 30 s</button></div>
       <button class="btn pri" style="margin-top:10px" onclick="refill(${i})">Kartusche nachgefüllt</button>
@@ -646,10 +649,11 @@ function renderDev() {
     $("cl" + i).textContent = Math.round(c.level) + " % · " + Math.max(0, c.cap - c.used).toFixed(1) + " ml";
     setVal("cn" + i, c.name); setVal("cc" + i, "#" + c.color.toLowerCase()); setVal("ccap" + i, c.cap); setVal("cfl" + i, c.flow); setVal("cst" + i, c.str);
   });
-  [["fCycle", S.cycle, " s"], ["fDuty", S.maxduty, " %"], ["fFan", S.fan, " %"], ["fTouch", S.touchth, " %"], ["fLedN", S.ledn || 48, " LEDs"]].forEach(([id, v, u]) => {
+  [["fCycle", S.cycle, " s"], ["fDuty", S.maxduty, " %"], ["fFan", S.fan, " %"], ["fOver", S.fanover === undefined ? 12 : S.fanover, " s"], ["fTouch", S.touchth, " %"], ["fLedN", S.ledn || 48, " LEDs"]].forEach(([id, v, u]) => {
     const e = $(id); if (!busy(e)) e.value = v; setP(e); e.parentNode.querySelector(".v").textContent = e.value + u;
   });
   setTog("fQuiet", S.quiet);
+  $("rowQuiet").style.display = S.mesh ? "none" : "";
   setTog("fStatusLed", S.statusled);
   renderNfc();
   renderTest();
@@ -946,7 +950,7 @@ function renderDevSum() {
     .map(t => t.startsWith("<b>") ? `<span class="hot" onclick="openGrp('grpFw')">${t}</span>` : `<span>${t}</span>`).join("");
   $("sumDev").textContent = (S.name || "Valora") + (S.room ? " · " + S.room : "");
   $("sumKart").textContent = S.ch.map(c => c.name + " " + Math.round(c.level) + " %").join(" · ");
-  $("sumDos").textContent = "Zyklus " + S.cycle + " s · Lüfter " + S.fan + " %" + (S.quiet ? " · leise" : "");
+  $("sumDos").textContent = "Zyklus " + S.cycle + " s · max. " + S.maxduty + " % Nebel · Lüfter " + S.fan + " %";
   $("sumLight").textContent = (S.ledn || 48) + " LEDs · Touch " + S.touchth + " %";
   $("sumHa").textContent = !S.mqtt.en ? "aus" : (S.mqtt.connected ? "verbunden" : "nicht verbunden");
   $("sumWifi").textContent = S.ap ? "Setup-Modus" : (S.ssid + " · " + S.rssi + " dBm");
@@ -956,7 +960,7 @@ function renderDevSum() {
 function openGrp(id) { const g = $(id); if (g) { g.open = true; g.scrollIntoView({ behavior: "smooth", block: "start" }); } }
 function updCheck() { api("/api/update/check", {}); }
 function updInstall() {
-  sheet(`<h3>Update installieren?</h3><div class="muted">Valora lädt Version ${esc((S.upd || {}).latest || "")} von GitHub und startet danach neu. Das dauert etwa eine Minute. Pumpen werden dabei gestoppt.</div>
+  sheet(`<h3>Update installieren?</h3><div class="muted">Valora lädt Version ${esc((S.upd || {}).latest || "")} von GitHub und startet danach neu. Das dauert etwa eine Minute. Die Vernebler werden dabei gestoppt.</div>
     <button class="btn pri" style="margin-top:14px" onclick="closeSheet();api('/api/update/install',{})">Installieren</button>
     <button class="btn" style="margin-top:8px" onclick="closeSheet()">Abbrechen</button>`);
 }
@@ -1230,7 +1234,7 @@ function renderTest() {
   const P = pinsOf(), lock = !!S.alock;
   setTog("fAroma", !lock);
   $("aromaSub").textContent = lock ? "Gesperrt: nur Licht, Mesh-Platinen bleiben aus" : "Aktiv: Valora beduftet, wenn eingeschaltet";
-  const L = $("testList"), key = lock + "|" + S.fan + "|" + S.ch.map(c => c.name).join();
+  const L = $("testList"), key = S.fan + "|" + S.fanhz + "|" + S.ch.map(c => c.name).join();
   if (L._k !== key) {
     L._k = key;
     let h = '<div class="note">Der Testmodus schaltet die MOSFETs auch bei gesperrter Aromatisierung. Eine angeschlossene Mesh-Platine läuft dann mit – ohne Flasche nur ganz kurz (1 s) oder vorher ihr rotes Kabel abklemmen. Die LED am Modul zeigt, ob das Signal ankommt.</div>';
@@ -1238,9 +1242,11 @@ function renderTest() {
       h += `<div class="trow"><div class="grow"><b>Flasche ${i + 1} · ${esc(c.name)}</b><div class="small muted">GPIO ${P.ch[i]} · ${MOS_POS[i]} · Mesh-Platine</div></div><span class="tst" id="ts${i}">aus</span></div>
       <div class="btns3"><button class="btn" onclick="tOut(${i},1)">1 s</button><button class="btn" onclick="tOut(${i},5)">5 s</button><button class="btn" onclick="tStop()">Stop</button></div>`;
     });
-    h += `<div class="trow"><div class="grow"><b>Lüfter</b><div class="small muted">GPIO ${P.fan} · MOSFET 5 (ganz oben) · PWM ${P.fanHz >= 1000 ? P.fanHz / 1000 + " kHz" : P.fanHz + " Hz"}</div></div><span class="tst" id="tsF">aus</span></div>
-      <div class="btns3"><button class="btn" onclick="tFan(100,15)">100 %</button><button class="btn" onclick="tFan(${S.fan},15)">${S.fan} %</button><button class="btn" onclick="tFan(0,0)">Stop</button></div>
-      <div class="small muted" style="margin:-8px 4px 14px">100 % = Dauersignal ohne PWM. Läuft der Lüfter nur bei 100 %, liegt es an der PWM-Frequenz.</div>`;
+    h += `<div class="trow"><div class="grow"><b>Lüfter</b><div class="small muted">GPIO ${P.fan} · MOSFET 5 (ganz oben)</div></div><span class="tst" id="tsF">aus</span></div>
+      <div class="btns3"><button class="btn" onclick="tFan(100,20)">100 %</button><button class="btn" onclick="tFan(${S.fan},20)">${S.fan} %</button><button class="btn" onclick="tFan(0,0)">Stop</button></div>
+      <div class="btns3"><button class="btn" onclick="tFan(30,20)">30 %</button><button class="btn" onclick="tFan(15,20)">15 %</button><button class="btn" onclick="tFan(10,20)">10 %</button></div>
+      <div class="field" style="margin-top:4px"><label>PWM-Frequenz</label><div class="seg" id="segHz">${[200, 500, 1000, 5000, 25000].map(f => `<button onclick="setHz(${f})" class="${S.fanhz === f ? "on" : ""}">${f >= 1000 ? f / 1000 + " k" : f}</button>`).join("")}</div></div>
+      <div class="small muted" style="margin:4px 4px 14px">Läuft der Lüfter nur bei 100 %, ist die Frequenz zu hoch für den Optokoppler. Dann 500 Hz oder 200 Hz probieren.</div>`;
     L.innerHTML = h;
   }
   S.ch.forEach((c, i) => { const e = $("ts" + i); if (!e) return; const on = S.test === i; e.classList.toggle("on", on); e.textContent = on ? "an · " + Math.max(0, S.testLeft) + " s" : (S.active === i ? "dosiert" : "aus"); });
@@ -1258,12 +1264,13 @@ async function tOut(i, sec) {
   if (j && j.error) toast(j.error); else if (j) toast("Flasche " + (i + 1) + " an · GPIO " + pinsOf().ch[i] + " · " + sec + " s");
 }
 function tStop() { api("/api/test", { ch: -1 }); }
+function setHz(f) { api("/api/set", { fanhz: f }); toast("PWM " + (f >= 1000 ? f / 1000 + " kHz" : f + " Hz")); }
 function tFan(pct, sec) { api("/api/fantest", { sec, pct }); toast(sec ? "Lüfter " + pct + " % · GPIO " + pinsOf().fan + " · " + sec + " s" : "Lüfter aus"); }
 function tAll() { api("/api/stopall", {}); toast("Alles aus"); }
 function refill(i) { if (confirm(S.ch[i].name + " als voll markieren?")) { api("/api/refill", { ch: i }); toast("Füllstand zurückgesetzt"); } }
 let cal = null;
 function openCalib() {
-  sheet(`<h3>Pumpen-Kalibrierung</h3>
+  sheet(`<h3>Durchsatz-Kalibrierung</h3>
    <div class="small muted" style="margin-bottom:10px">Ermittelt den echten Verbrauch einer Kartusche (ml/h). Du brauchst eine Feinwaage (0,01 g).</div>
    <div class="card" style="background:var(--card2)">
      <div class="field"><label>Kartusche</label><select id="calCh">${S.ch.map((c, i) => `<option value="${i}">${i + 1} · ${esc(c.name)}</option>`).join("")}</select></div>
@@ -1283,7 +1290,7 @@ function startCalib() {
   const tick = () => {
     if (!cal) return;
     const left = Math.max(0, Math.round((cal.end - Date.now()) / 1000));
-    $("calStat").textContent = left > 0 ? `2. Pumpe läuft – noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} min. Display nicht sperren.` : "3. Fertig! Flasche erneut wiegen und Wert eintragen.";
+    $("calStat").textContent = left > 0 ? `2. Läuft – noch ${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")} min. Display nicht sperren.` : "3. Fertig! Flasche erneut wiegen und Wert eintragen.";
     if (left > 0) setTimeout(tick, 1000);
     else { $("calAfter").style.display = "block"; $("calBtn").textContent = "Übernehmen"; $("calBtn").onclick = finishCalib; }
   };
@@ -1328,7 +1335,7 @@ function switchDev(i) {
 const Demo = (() => {
   const st = {
     fw: "0.3.0-demo", id: "valora_demo", name: "Valora", room: "Wohnzimmer", host: "valora", power: true, intensity: 55, mix: [50, 40, 10, 0], scene: 0,
-    cycle: 30, maxduty: 20, quiet: false, fan: 55, led: { on: true, bri: 40, color: "FFB070", auto: true, fx: 0, spd: 50, c2: "4FA3D9", dir: 0, start: 0, fade: true }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
+    cycle: 30, maxduty: 40, quiet: false, fan: 55, fanhz: 500, fanover: 12, mesh: true, led: { on: true, bri: 40, color: "FFB070", auto: true, fx: 0, spd: 50, c2: "4FA3D9", dir: 0, start: 0, fade: true }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
     rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "mqtt", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
     ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
     { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
@@ -1362,7 +1369,7 @@ const Demo = (() => {
         else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
         else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
         else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
-        else if (k === "alock") { st.alock = v === "1"; if (st.alock && !st.solo) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
+        else if (k === "alock") { st.alock = v === "1"; if (st.alock && !st.solo) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn", "fanhz", "fanover"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
       }
     } else if (path === "/api/scenes") st.scenes = p.data;
     else if (path === "/api/sched") st.sched = p.data;

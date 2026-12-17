@@ -88,6 +88,8 @@ bool  testSolo = false;          // Testmodus: Kanal ohne Lüfter
 bool  aromaLock = false;         // Aromatisierung gesperrt: nur Licht, keine Mesh-Platine
 uint32_t fanTestEnd = 0; int fanTestPct = 100;   // Lüfter-Test
 int   fanOutPct = 0;             // aktueller Lüfter-Ausgang in % (0 = aus)
+int   fanHz = FAN_PWM_FREQ;      // PWM-Frequenz Lüfter (in der App einstellbar)
+int   fanOverSec = FAN_OVERRUN_MS / 1000;   // Nachlauf nach dem letzten Impuls
 
 // Infrastruktur
 WebServer server(80);
@@ -156,6 +158,8 @@ void loadPrefs() {
   logoOn = prefs.getBool("go", true);
   statusLed = prefs.getBool("sl", false);
   aromaLock = prefs.getBool("al", false);
+  fanHz = prefs.getInt("fh", FAN_PWM_FREQ);
+  fanOverSec = prefs.getInt("fo", FAN_OVERRUN_MS / 1000);
   otaPw = prefs.getString("op", OTA_PASSWORD);
   logoBri = prefs.getInt("gb", 50);
   touchTh = prefs.getInt("tt", 6);
@@ -206,7 +210,7 @@ void savePrefs() {
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
-  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putString("op", otaPw); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
   prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
   prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
   prefs.end();
@@ -231,9 +235,9 @@ void pumpWrite(int i, bool on) {
 }
 void allPumpsOff() { for (int i = 0; i < 4; i++) pumpWrite(i, false); curCh = -1; }
 void fanWrite(bool on, int pct) {
-  fanOutPct = on ? constrain(pct, 20, 100) : 0;
+  fanOutPct = on ? constrain(pct, 5, 100) : 0;
 #if FAN_2PIN
-  ledcWrite(FAN_PWR_PIN, on ? map(constrain(pct, 20, 100), 0, 100, 0, 255) : 0);
+  ledcWrite(FAN_PWR_PIN, on ? map(constrain(pct, 5, 100), 0, 100, 0, 255) : 0);
   return;
 #endif
   digitalWrite(FAN_PWR_PIN, on ? HIGH : LOW);
@@ -289,8 +293,8 @@ void computeCycle() {
   }
   for (int i = 0; i < 4; i++) {
     float t = ws > 0 ? budget * w[i] / ws : 0;
-    acc[i] = min(acc[i] + t, (float)cycleSec * 0.8f);
-    if (acc[i] >= MIN_PULSE_S) { pulseDur[i] = min(acc[i], cycleSec * 0.6f); acc[i] -= pulseDur[i]; }
+    acc[i] = min(acc[i] + t, (float)cycleSec * 0.95f);
+    if (acc[i] >= MIN_PULSE_S) { pulseDur[i] = min(acc[i], cycleSec * 0.9f); acc[i] -= pulseDur[i]; }
     else pulseDur[i] = 0;
   }
 }
@@ -306,14 +310,14 @@ void doseLoop() {
     if ((int32_t)(now - testEnd) >= 0) {
       ch[testCh].usedMl += (now - testStart) / 3600000.0f * ch[testCh].flowMlH;
       usageDirty = true; mqttStateDirty = true;
-      allPumpsOff(); testCh = -1; lastPulseEnd = testSolo ? now - FAN_OVERRUN_MS : now;
+      allPumpsOff(); testCh = -1; lastPulseEnd = testSolo ? now - (uint32_t)fanOverSec * 1000UL : now;
     }
     fanAuto(!testSolo);
     return;
   }
   if (!power || aromaLock) {                                  // aus oder gesperrt: nicht dosieren (Licht läuft weiter)
     if (dState != D_IDLE || curCh >= 0) stopDosing();
-    fanAuto(now - lastPulseEnd < FAN_OVERRUN_MS);
+    fanAuto(now - lastPulseEnd < (uint32_t)fanOverSec * 1000UL);
     return;
   }
   switch (dState) {
@@ -338,7 +342,7 @@ void doseLoop() {
       if ((int32_t)(now - phaseEnd) >= 0) dState = D_NEXT;
       break;
   }
-  fanAuto(curCh >= 0 || (now - lastPulseEnd) < FAN_OVERRUN_MS);
+  fanAuto(curCh >= 0 || (now - lastPulseEnd) < (uint32_t)fanOverSec * 1000UL);
 }
 
 void setPower(bool on) {
@@ -551,7 +555,15 @@ bool applySetting(const String &k, const String &v) {
   if (k == "scene") { return applyScene(v.toInt()); }
   if (k == "scene_name") { for (int i = 0; i < sceneCount(); i++) if (sceneName(i) == v) return applyScene(i); return false; }
   if (k == "cycle") { cycleSec = constrain(v.toInt(), 10, 300); markDirty(); return true; }
-  if (k == "maxduty") { maxDutyPct = constrain(v.toInt(), 2, 60); markDirty(); return true; }
+  if (k == "maxduty") { maxDutyPct = constrain(v.toInt(), 2, 100); markDirty(); return true; }
+  if (k == "fanhz") { fanHz = constrain(v.toInt(), 100, 25000);
+#if FAN_2PIN
+    ledcChangeFrequency(FAN_PWR_PIN, fanHz, 8);
+#else
+    ledcChangeFrequency(FAN_PWM_PIN, fanHz, 8);
+#endif
+    markDirty(); return true; }
+  if (k == "fanover") { fanOverSec = constrain(v.toInt(), 0, 120); markDirty(); return true; }
   if (k == "quiet") { quiet = v == "1" || v == "ON"; markDirty(); return true; }
   if (k == "fan") { fanSpeed = constrain(v.toInt(), 20, 100); markDirty(); return true; }
   if (k == "led") { ledOn = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
@@ -686,8 +698,9 @@ String stateJson() {
   j += ",\"mqtt\":{\"en\":" + String(mqttEn ? "true" : "false") + ",\"host\":\"" + jsonEsc(mqttHost) + "\",\"port\":" + String(mqttPort) + ",\"user\":\"" + jsonEsc(mqttUser) + "\",\"connected\":" + String(mqtt.connected() ? "true" : "false") + "}";
   j += ",\"upd\":{\"latest\":\"" + jsonEsc(updLatest) + "\",\"notes\":\"" + jsonEsc(updNotes) + "\",\"state\":\"" + jsonEsc(updState) + "\"}";
   j += ",\"alock\":" + String(aromaLock ? "true" : "false") + ",\"solo\":" + String(testSolo ? "true" : "false");
+  j += ",\"fanhz\":" + String(fanHz) + ",\"fanover\":" + String(fanOverSec) + ",\"mesh\":" + String(ATOMIZER_MESH ? "true" : "false");
   j += ",\"fanOut\":" + String(fanOutPct) + ",\"fanTest\":" + String(fanTestEnd && (int32_t)(fanTestEnd - now) > 0 ? (int)((fanTestEnd - now + 999) / 1000) : 0);
-  j += ",\"pins\":{\"ch\":[" + String(PUMP_PINS[0]) + "," + String(PUMP_PINS[1]) + "," + String(PUMP_PINS[2]) + "," + String(PUMP_PINS[3]) + "],\"fan\":" + String(FAN_PWR_PIN) + ",\"fanHz\":" + String(FAN_PWM_FREQ) + ",\"led\":" + String(LED_PIN) + ",\"logo\":" + String(LOGO_PIN)
+  j += ",\"pins\":{\"ch\":[" + String(PUMP_PINS[0]) + "," + String(PUMP_PINS[1]) + "," + String(PUMP_PINS[2]) + "," + String(PUMP_PINS[3]) + "],\"fan\":" + String(FAN_PWR_PIN) + ",\"fanHz\":" + String(fanHz) + ",\"led\":" + String(LED_PIN) + ",\"logo\":" + String(LOGO_PIN)
     + ",\"touch\":[" + String(TOUCH_PINS[0]) + "," + String(TOUCH_PINS[1]) + "," + String(TOUCH_PINS[2]) + "]"
 #if NFC_ENABLED
     + ",\"nfc\":{\"sck\":" + String(NFC_SCK) + ",\"mosi\":" + String(NFC_MOSI) + ",\"miso\":" + String(NFC_MISO) + ",\"rst\":" + String(NFC_RST) + ",\"ss\":[" + String((int)NFC_SS[0]) + "," + String((int)NFC_SS[1]) + "," + String((int)NFC_SS[2]) + "," + String((int)NFC_SS[3]) + "]}"
@@ -809,12 +822,12 @@ void setupHttp() {
     int s = constrain(server.arg("sec").toInt(), 0, MAX_TEST_S);
     fanTestPct = server.hasArg("pct") ? constrain(server.arg("pct").toInt(), 20, 100) : fanSpeed;
     fanTestEnd = s > 0 ? ((millis() + (uint32_t)s * 1000UL) | 1) : 0;
-    if (!s) lastPulseEnd = millis() - FAN_OVERRUN_MS;
+    if (!s) lastPulseEnd = millis() - (uint32_t)fanOverSec * 1000UL;
     sendState();
   });
   server.on("/api/stopall", HTTP_POST, []() {      // Testmodus: alles aus
     if (testCh >= 0) testEnd = millis();
-    testSolo = true; fanTestEnd = 0; lastPulseEnd = millis() - FAN_OVERRUN_MS;
+    testSolo = true; fanTestEnd = 0; lastPulseEnd = millis() - (uint32_t)fanOverSec * 1000UL;
     sendState();
   });
   server.on("/wifi", HTTP_ANY, []() {
@@ -1013,11 +1026,11 @@ void setup() {
   uint64_t mac = ESP.getEfuseMac(); char idb[20]; snprintf(idb, sizeof(idb), "valora_%06x", (unsigned)(mac >> 24) & 0xFFFFFF); devId = idb;
   for (int i = 0; i < 4; i++) { ledcAttach(PUMP_PINS[i], PUMP_PWM_FREQ, 8); ledcWrite(PUMP_PINS[i], 0); }
 #if FAN_2PIN
-  ledcAttach(FAN_PWR_PIN, FAN_PWM_FREQ, 8); ledcWrite(FAN_PWR_PIN, 0);
+  ledcAttach(FAN_PWR_PIN, fanHz, 8); ledcWrite(FAN_PWR_PIN, 0);
 #else
   pinMode(FAN_PWR_PIN, OUTPUT); digitalWrite(FAN_PWR_PIN, LOW);
 #endif
-  ledcAttach(FAN_PWM_PIN, FAN_PWM_FREQ, 8); fanWrite(false, 0);
+  ledcAttach(FAN_PWM_PIN, fanHz, 8); fanWrite(false, 0);
   loadPrefs();
   strip.updateLength(ledN);
   strip.begin(); strip.clear(); strip.show();
