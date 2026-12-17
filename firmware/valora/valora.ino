@@ -743,6 +743,10 @@ void setupHttp() {
     server.sendHeader("Content-Encoding", "gzip"); server.sendHeader("Cache-Control", "no-cache");
     server.send_P(200, "text/html", (const char *)APP_HTML_GZ, APP_HTML_GZ_LEN);
   });
+  server.on("/klassisch", HTTP_GET, []() {
+    server.sendHeader("Content-Encoding", "gzip"); server.sendHeader("Cache-Control", "no-cache");
+    server.send_P(200, "text/html", (const char *)APP_CLASSIC_GZ, APP_CLASSIC_GZ_LEN);
+  });
   server.on("/icon.png", HTTP_GET, []() { server.sendHeader("Cache-Control", "max-age=604800"); server.send_P(200, "image/png", (const char *)APP_ICON_PNG, APP_ICON_PNG_LEN); });
   // Firmware-Update im Browser: valora.local/update (Passwort = OTA_PASSWORD)
   server.on("/update", HTTP_GET, []() {
@@ -776,7 +780,7 @@ void setupHttp() {
   server.on("/api/update/install", HTTP_POST, []() { if (updLatest.length() && verNewer(updLatest, FW_VERSION)) { updInstallReq = true; updState = "downloading"; } sendState(); });
   server.on("/api/state", HTTP_GET, sendState);
   server.on("/api/set", HTTP_ANY, []() {
-    for (int i = 0; i < server.args(); i++) { String n = server.argName(i); if (n != "plain") applySetting(n, server.arg(i)); }
+    for (int i = 0; i < server.args(); i++) { String n = server.argName(i); if (n != "plain" && !applySetting(n, server.arg(i)) && n == "otapw") return sendErr("Passwort falsch"); }
     sendState();
   });
   server.on("/api/scenes", HTTP_POST, []() {
@@ -916,7 +920,7 @@ void onMqtt(char *topic, byte *payload, unsigned int len) {
 void mqttLoop() {
   if (!mqttEn || apMode || mqttHost.length() == 0 || WiFi.status() != WL_CONNECTED) return;
   if (!mqtt.connected()) {
-    if (millis() - lastMqttTry < 5000) return;
+    if (curCh >= 0 || testCh >= 0 || millis() - lastMqttTry < 5000) return;
     lastMqttTry = millis();
     String will = baseT() + "/status";
     bool ok = mqttUser.length() ? mqtt.connect(devId.c_str(), mqttUser.c_str(), mqttPass.c_str(), will.c_str(), 0, true, "offline")
@@ -1001,6 +1005,7 @@ void updInstall() {
 void updLoop() {
   if (apMode || WiFi.status() != WL_CONNECTED) return;
   if (updInstallReq) { updInstallReq = false; updInstall(); return; }
+  if (curCh >= 0 || testCh >= 0) return;
   if (updCheckReq || (millis() > 60000UL && (updLastCheck == 0 || millis() - updLastCheck > 6UL * 3600000UL))) { updCheckReq = false; updCheck(); }
 }
 

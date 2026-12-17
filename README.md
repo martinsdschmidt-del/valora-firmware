@@ -11,3 +11,71 @@ Smarter 4-Duft-Diffusor („Philips Hue für Düfte“) auf Basis ESP32-S3.
 Bei jedem Push mit neuer `FW_VERSION` in `firmware/valora/config.h` baut GitHub Actions die Firmware
 und veröffentlicht `firmware.bin` + `version.json` als Release. Die Valora prüft alle 6 Stunden
 (oder per „Nach Updates suchen“ in der App) und installiert erst nach Bestätigung in der App.
+
+## Die neue App
+
+Öffne nach dem Update http://valora.local im selben WLAN. Auf dem iPhone kannst du die App
+in Safari mit „Teilen → Zum Home-Bildschirm“ ablegen. Im Setup-WLAN erscheint zuerst
+die WLAN-Einrichtung. Die App läuft ohne externe Ressourcen, auch ohne Internet.
+
+- **Raum** zeigt Licht, Füllstände und den zuletzt gemeldeten Nebelstoß. Auf dem
+  Gerät nach oben oder unten ziehen oder mit dem Regler die Intensität ändern.
+  Die Touch-Symbole sind auch in der App bedienbar. Unter zwei Sekunden lange Stöße
+  können zwischen die Statusabfragen fallen. Der Halo wird lokal berechnet, seine
+  Phase und zufällige Effekte können vom Gerät abweichen.
+- **Reisen** bietet 41 Motive und Mischungen in fünf Kollektionen. Wische zwischen
+  Reisezielen oder öffne die Liste. „Eigene“ verwaltet deine Rezepte und VALORA1-Codes.
+  Das Gerät speichert bis zu 16 Szenen einschließlich eigener Rezepte.
+- **Mixer**, **Licht** und **Zeitplan** steuern Mischung, Halo und Tagesablauf.
+  Ziehen am Bogen verschiebt einen Zeitblock. Die Firmware prüft Anfang und Ende
+  nur an markierten Wochentagen. Für einen Zeitraum über Mitternacht muss auch
+  der Folgetag ausgewählt sein, damit Valora ausschaltet.
+- Beim Szenenwechsel im Speicher werden betroffene Zeitpläne vor dem Umordnen pausiert.
+  Pläne ohne passende Szene bleiben deaktiviert. Derselbe Browser merkt sich bei unverändertem Plan die fehlende Szene und ordnet sie beim Wiedereinsetzen wieder zu. Prüfe den Plan vor dem erneuten Aktivieren.
+- Über das Reglersymbol oben rechts erreichst du die Geräteeinstellungen. Tippe auf
+  eine Flasche zum Anlernen, Nachfüllen oder Kalibrieren. Teste Mesh-Plättchen nur mit
+  eingesetzter Flasche und feuchtem Docht. „Alles stoppen“ beendet Tests. Für den
+  normalen Betrieb gibt es die Ein/Aus-Taste und die Duftsperre.
+- Die klassische Ansicht aus v0.4.8 liegt unter http://valora.local/klassisch und ist
+  unter „Firmware & Updates“ verlinkt. Die einfachen Seiten /wifi und /update bleiben verfügbar.
+  Verwende Valora nur in einem vertrauenswürdigen lokalen Netz. HTTP ist unverschlüsselt.
+
+### Rückkehr zur alten App
+
+Ein Downgrade über die Update-Funktion ist nicht möglich.
+Veröffentliche im Notfall den alten Stand mit einer neuen, höheren Versionsnummer.
+
+## Lokale Entwicklung und Test
+
+Die eigenständige App steht in `app/index.html`. Fraunces ist als WOFF2-Teilmenge
+eingebettet (Lizenz in `app/OFL.txt`). Die klassische Datei bleibt unverändert.
+Nach jeder Änderung den Header einschließlich Icon neu erzeugen.
+
+```sh
+python3 -m pip install numpy pillow playwright
+python3 -m playwright install chromium
+python3 tools/make_header.py
+python3 tools/check_app.py --shots ../screenshots
+python3 tools/mock_server.py
+```
+
+Mock und Tests benötigen Python 3.10+ und Node.js 18+ im PATH. Der Mock unter
+http://127.0.0.1:3000 läuft ohne Hardware. Er verwendet die Simulation der Demo in
+einem separaten Node-Prozess. Die Tests starten einen eigenen Mock auf einem freien Port.
+Der simulierte Updatevorgang schreibt keine Firmware und kontaktiert kein Gerät.
+Für Tests des Passwortwechsels optional VALORA_MOCK_PASSWORD als Umgebungsvariable
+setzen. Ohne Vorgabe erzeugt der Server für die Sitzung einen Zufallswert.
+
+```sh
+python3 tools/mock_server.py --port 3001 --ap
+python3 tools/mock_server.py --port 3002 --nfc unknown --delay 400
+python3 tools/mock_server.py --port 3003 --fail
+```
+
+Nur im Mock lassen sich Zustände per POST /mock zur Laufzeit setzen. Zum Beispiel
+`curl -H 'Content-Type: application/json' -d '{"delay":250,"fail":false,"nfc":"empty","state":{"alock":true}}' http://127.0.0.1:3000/mock`.
+NFC-Optionen sind known, unknown, empty und none. Der Mock simuliert Status und
+Bedienung. Impulsdauer, Zeitverhalten, WLAN, NFC und Update-Reboot sind vereinfacht.
+Die Gerätegrenzen und das Build-Profil stehen im Sketch und im GitHub-Workflow.
+Ein manueller Workflow-Start mit einer bisher unveröffentlichten Version erzeugt
+auch auf einem Entwicklungsbranch ein Release.
