@@ -1233,11 +1233,10 @@ function renderTest() {
   const L = $("testList"), key = lock + "|" + S.fan + "|" + S.ch.map(c => c.name).join();
   if (L._k !== key) {
     L._k = key;
-    let h = lock ? '<div class="note">Aromatisierung ist gesperrt – Mesh-Tests sind aus. Zum Testen oben freigeben (nur mit Flasche und feuchtem Docht).</div>' : '<div class="note">Mesh-Platinen nur mit Flasche und feuchtem Docht testen – trocken gehen sie kaputt.</div>';
+    let h = '<div class="note">Der Testmodus schaltet die MOSFETs auch bei gesperrter Aromatisierung. Eine angeschlossene Mesh-Platine läuft dann mit – ohne Flasche nur ganz kurz (1 s) oder vorher ihr rotes Kabel abklemmen. Die LED am Modul zeigt, ob das Signal ankommt.</div>';
     S.ch.forEach((c, i) => {
-      const d = lock ? " dis" : "";
       h += `<div class="trow"><div class="grow"><b>Flasche ${i + 1} · ${esc(c.name)}</b><div class="small muted">GPIO ${P.ch[i]} · ${MOS_POS[i]} · Mesh-Platine</div></div><span class="tst" id="ts${i}">aus</span></div>
-      <div class="btns3"><button class="btn${d}" onclick="tOut(${i},3)">3 s</button><button class="btn${d}" onclick="tOut(${i},10)">10 s</button><button class="btn" onclick="tStop()">Stop</button></div>`;
+      <div class="btns3"><button class="btn" onclick="tOut(${i},1)">1 s</button><button class="btn" onclick="tOut(${i},5)">5 s</button><button class="btn" onclick="tStop()">Stop</button></div>`;
     });
     h += `<div class="trow"><div class="grow"><b>Lüfter</b><div class="small muted">GPIO ${P.fan} · MOSFET 5 (ganz oben) · PWM ${P.fanHz >= 1000 ? P.fanHz / 1000 + " kHz" : P.fanHz + " Hz"}</div></div><span class="tst" id="tsF">aus</span></div>
       <div class="btns3"><button class="btn" onclick="tFan(100,15)">100 %</button><button class="btn" onclick="tFan(${S.fan},15)">${S.fan} %</button><button class="btn" onclick="tFan(0,0)">Stop</button></div>
@@ -1254,7 +1253,7 @@ function renderTest() {
     ["Strom", "5V-Pin + GND (Leiste B)"]].map(([a, b]) => `<div>${a}</div><div>${esc(String(b))}</div>`).join("");
 }
 async function tOut(i, sec) {
-  if (S.alock) { toast("Aromatisierung ist gesperrt"); return; }
+  if (sec > 1 && !confirm("Flasche " + (i + 1) + " für " + sec + " s einschalten?\n\nIst eine Mesh-Platine angeschlossen, läuft sie mit – nur mit Flasche und feuchtem Docht.")) return;
   const j = await api("/api/test", { ch: i, sec, solo: 1 });
   if (j && j.error) toast(j.error); else if (j) toast("Flasche " + (i + 1) + " an · GPIO " + pinsOf().ch[i] + " · " + sec + " s");
 }
@@ -1363,14 +1362,14 @@ const Demo = (() => {
         else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
         else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
         else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
-        else if (k === "alock") { st.alock = v === "1"; if (st.alock) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
+        else if (k === "alock") { st.alock = v === "1"; if (st.alock && !st.solo) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
       }
     } else if (path === "/api/scenes") st.scenes = p.data;
     else if (path === "/api/sched") st.sched = p.data;
     else if (path === "/api/nfc/learn") { const c = st.ch[+p.ch]; c.scent = p.scent; c.name = p.name; c.color = p.color; st.nfc[+p.ch].known = true; }
     else if (path === "/api/channel") { const c = st.ch[+p.ch]; if (p.name) c.name = p.name; if (p.color) c.color = p.color.toUpperCase(); if (p.cap) c.cap = +p.cap; if (p.flow) c.flow = +p.flow; if (p.str) c.str = +p.str; if (p.scent !== undefined) c.scent = p.scent; }
     else if (path === "/api/refill") st.ch[+p.ch].used = 0;
-    else if (path === "/api/test") { if (+p.ch >= 0) { if (st.alock) return { error: "Aromatisierung gesperrt" }; st.solo = p.solo == 1; st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
+    else if (path === "/api/test") { if (+p.ch >= 0) { if (st.alock && p.solo != 1) return { error: "Aromatisierung gesperrt" }; st.solo = p.solo == 1; st.test = +p.ch; testEnd = Date.now() + p.sec * 1000; } else { st.test = -1; testEnd = 0; } }
     else if (path === "/api/fantest") { fanPct = +p.pct || st.fan; fanEnd = +p.sec > 0 ? Date.now() + p.sec * 1000 : 0; }
     else if (path === "/api/stopall") { st.test = -1; testEnd = 0; fanEnd = 0; }
     else if (path === "/api/mqtt") { st.mqtt.en = p.en == 1; st.mqtt.host = p.host; st.mqtt.port = +p.port; st.mqtt.user = p.user; }

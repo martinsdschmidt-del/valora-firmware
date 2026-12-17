@@ -222,7 +222,7 @@ void saveUsageOnly() {
 
 // ---------------------------------------------------------------- Aktoren
 void pumpWrite(int i, bool on) {
-  if (aromaLock) on = false;                                 // Sperre: Mesh-Platinen bleiben immer aus
+  if (aromaLock && !(testSolo && testCh == i)) on = false;   // Sperre: Mesh bleibt aus – außer im Testmodus
 #if ATOMIZER_MESH
   ledcWrite(PUMP_PINS[i], on ? 255 : 0);                    // Mesh-Platine: voll an oder aus (eigene Elektronik, kein PWM)
 #else
@@ -301,7 +301,7 @@ void doseLoop() {
   uint32_t now = millis();
   // Testlauf / Kalibrierung hat Vorrang
   if (testCh >= 0) {
-    if (aromaLock) { allPumpsOff(); testCh = -1; fanAuto(false); return; }
+    if (aromaLock && !testSolo) { allPumpsOff(); testCh = -1; fanAuto(false); return; }
     if (curCh != testCh) { allPumpsOff(); pumpWrite(testCh, true); curCh = testCh; }
     if ((int32_t)(now - testEnd) >= 0) {
       ch[testCh].usedMl += (now - testStart) / 3600000.0f * ch[testCh].flowMlH;
@@ -562,7 +562,7 @@ bool applySetting(const String &k, const String &v) {
     ledAuto = false; ledOn = true; markDirty(); return true; }
   if (k == "ledauto") { ledAuto = v == "1"; markDirty(); return true; }
   if (k == "otapw") { int c = v.indexOf('|'); if (c < 0 || v.substring(0, c) != otaPw || v.length() - c - 1 < 4) return false; otaPw = v.substring(c + 1); markDirty(); return true; }
-  if (k == "alock") { aromaLock = v == "1" || v == "ON" || v == "on"; if (aromaLock) { if (testCh >= 0) { allPumpsOff(); testCh = -1; } stopDosing(); } markDirty(); mqttStateDirty = true; return true; }
+  if (k == "alock") { aromaLock = v == "1" || v == "ON" || v == "on"; if (aromaLock) { if (testCh >= 0 && !testSolo) { allPumpsOff(); testCh = -1; } if (testCh < 0) stopDosing(); } markDirty(); mqttStateDirty = true; return true; }
   if (k == "statusled") { statusLed = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
   if (k == "logo") { logoOn = v == "1" || v == "ON" || v == "on"; markDirty(); return true; }
   if (k == "logobri") { logoBri = constrain(v.toInt(), 1, 100); logoOn = true; markDirty(); return true; }
@@ -799,8 +799,9 @@ void setupHttp() {
   server.on("/api/test", HTTP_POST, []() {
     int i = server.arg("ch").toInt(); int s = constrain(server.arg("sec").toInt(), 1, MAX_TEST_S);
     if (i < 0 || i > 3) { if (testCh >= 0) testEnd = millis(); return sendState(); }
-    if (aromaLock) return sendErr("Aromatisierung gesperrt");
-    testSolo = server.arg("solo") == "1";
+    bool solo = server.arg("solo") == "1";
+    if (aromaLock && !solo) return sendErr("Aromatisierung gesperrt");
+    testSolo = solo;
     if (testCh >= 0 && testCh != i) { ch[testCh].usedMl += (millis() - testStart) / 3600000.0f * ch[testCh].flowMlH; }
     stopDosing(); testCh = i; testStart = millis(); testEnd = millis() + (uint32_t)s * 1000UL; sendState();
   });
