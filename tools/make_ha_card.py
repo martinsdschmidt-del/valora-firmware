@@ -22,11 +22,14 @@ JS = r"""/* Valora App-Karte __VER__ – type: custom:valora-app-card
  *            height (CSS, Standard: ganze Höhe)
  */
 (() => {
-const APP_GZ_B64 = "__B64__";
 let appHtml = null;
 async function loadApp() {
   if (appHtml) return appHtml;
-  const bin = Uint8Array.from(atob(APP_GZ_B64), c => c.charCodeAt(0));
+  // Die App liegt in zwei eigenen Ressourcen (valora-app-part1/2.js), weil HA eingebettete Ressourcen auf ~128 KB begrenzt
+  for (let i = 0; i < 200 && !(window.__valoraAppParts && window.__valoraAppParts[1] && window.__valoraAppParts[2]); i++) await new Promise(r => setTimeout(r, 100));
+  const p = window.__valoraAppParts || {};
+  if (!p[1] || !p[2] || p.v !== "__VER__") throw Error("parts");
+  const bin = Uint8Array.from(atob(p[1] + p[2]), c => c.charCodeAt(0));
   const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"));
   appHtml = await new Response(stream).text();
   return appHtml;
@@ -87,7 +90,8 @@ class ValoraAppCard extends HTMLElement {
         .catch(() => { clearTimeout(t); pending.delete(id); res(null); });
     });
     setTimeout(() => { if (!answered) say("Valora antwortet nicht. Ist sie eingeschaltet und mit MQTT verbunden? (Firmware ab 0.6.4 nötig)"); }, 9000);
-    const html = await loadApp();
+    let html;
+    try { html = await loadApp(); } catch (e) { return say("App-Teile fehlen oder passen nicht zur Karte (valora-app-part1/2). Bitte Ressourcen prüfen und die Seite neu laden."); }
     const inject = `<script>window.valoraBridge=(p,q)=>parent.__valoraBridges[${JSON.stringify(key)}](p,q);<\/script>`;
     frame.srcdoc = html.replace("<head>", "<head>" + inject);
     this._key = key;
@@ -100,7 +104,13 @@ if (!window.customCards.some(c => c.type === "valora-app-card"))
   window.customCards.push({ type: "valora-app-card", name: "Valora App", description: "Die Valora-App direkt im Dashboard (über MQTT)." });
 })();
 """
+(ROOT / "ha").mkdir(exist_ok=True)
+half = (len(b64) + 1) // 2
+for i, chunk in ((1, b64[:half]), (2, b64[half:])):
+    part = ROOT / f"ha/valora-app-part{i}.js"
+    part.write_text(f"/* Valora App {fw} – Teil {i}/2 für custom:valora-app-card (erzeugt mit tools/make_ha_card.py) */\n"
+                    f"(window.__valoraAppParts=window.__valoraAppParts||{{}}).v={fw!r};window.__valoraAppParts[{i}]={chunk!r};\n", encoding="utf-8")
+    print(part, part.stat().st_size, "Bytes")
 out = ROOT / "ha/valora-app-card.js"
-out.parent.mkdir(exist_ok=True)
-out.write_text(JS.replace("__B64__", b64).replace("__VER__", fw), encoding="utf-8")
+out.write_text(JS.replace("__VER__", fw), encoding="utf-8")
 print(out, out.stat().st_size, "Bytes")
