@@ -148,7 +148,7 @@ def run(pw):
             ev('tripList=LIB;trip=0;updateTravel()')
             t.wait_for_timeout(550)
             snap('travel')
-        for fn in ['catalog','collections','custom','editScene','importRecipe','editPlan','rooms','identity','dosing','tests','touch','slot(0)','scents(1,false)','calibrate(2)','info','mqtt','wifi','firmware','timerMenu']:
+        for fn in ['startMenu','catalog','collections','custom','editScene','importRecipe','editPlan','rooms','identity','dosing','tests','touch','slot(0)','scents(1,false)','calibrate(2)','info','mqtt','wifi','firmware','timerMenu']:
             ev(fn if fn.endswith(')') else fn+'()')
             snap(fn)
             if fn == 'tests':
@@ -208,6 +208,82 @@ def run(pw):
     assert ev("page==='home'")
     post('!#power',power=0)
     assert not ev('S.power')
+    # Direktstart ohne einen einzigen ungesperrten Einschaltbefehl.
+    def light_only():
+        assert ev("raw.power&&raw.alock&&raw.led.on&&raw.logo.on&&raw.active===-1&&raw.fanOut===0")
+        assert t.get_attribute('#fragrance','aria-checked')=='false'
+        assert t.get_attribute('#lighting','aria-checked')=='true'
+        assert t.is_disabled('#boost')
+
+    def choose_profile(name):
+        requests.clear()
+        click('#gear')
+        click('#startup')
+        click('[data-mode='+name+']')
+        click('.back')
+        drain()
+        assert ev('profile()')==name and not requests
+
+    def light_start(action,**extra):
+        expected={'alock':1,'led':1,'logo':1,**extra}
+        actual=post(action,**expected)
+        assert list(actual)==list(expected) and len(requests)==1
+        light_only()
+
+    assert ev('profile()')=='last'
+    light_start('!#lighting',power=1)
+    post('!#lighting',led=0,logo=0)
+    assert ev('raw.power&&raw.alock&&!raw.led.on&&!raw.logo.on')
+    assert 'Duft und Licht aus' in t.inner_text('#status')
+    post('!#lighting',led=1,logo=1)
+    light_only()
+    post('!#power',power=0)
+    assert post('!#power',power=1)=={'power':'1'}
+    light_only()
+    requests.clear()
+    ev('window.origConfirm=window.confirm;window.confirm=()=>false')
+    click('#fragrance')
+    drain()
+    assert not requests
+    light_only()
+    ev('window.confirm=window.origConfirm')
+    post('!#fragrance',alock=0)
+    assert 'trocken' in dialogs[-1] and ev('!raw.alock&&raw.led.on&&raw.logo.on')
+    post('!#lighting',led=0,logo=0)
+    assert ev('raw.power&&!raw.alock&&!raw.led.on&&!raw.logo.on')
+    post('!#fragrance',alock=1)
+    assert ev('raw.power&&raw.alock&&!raw.led.on&&!raw.logo.on&&raw.active===-1')
+    post('!#power',power=0)
+    post('!#fragrance',alock=0,led=0,logo=0,power=1)
+    assert 'trocken' in dialogs[-1] and ev('raw.power&&!raw.alock&&!raw.led.on&&!raw.logo.on')
+    choose_profile('light')
+    assert ev('!raw.alock&&!raw.led.on&&!raw.logo.on')
+    post('!#power',power=0)
+    reload()
+    assert ev('profile()')=='light'
+    assert 'nur Licht' in t.inner_text('#status')
+    light_start('!#pads button:nth-child(2)',power=1)
+    post('!#power',power=0)
+    click('#timer')
+    light_start('!#sheet .stack button:first-child',timer=15)
+    post('!#power',power=0)
+    click('[aria-label="Nächste Szene ansehen"]')
+    light_start('!#previewing .primary',scene=1,power=1)
+    assert ev('raw.scene===1')
+    choose_profile('idle')
+    post('!#power',power=0)
+    post('!#power',alock=1,led=0,logo=0,power=1)
+    assert ev('raw.power&&raw.alock&&!raw.led.on&&!raw.logo.on&&raw.active===-1')
+    choose_profile('last')
+    post('!#fragrance',alock=0)
+    post('!#lighting',led=1,logo=1)
+    click('[aria-label="Vorige Szene ansehen"]')
+    post('!#previewing .primary',scene=0,power=1)
+    ev('dosing()')
+    assert '6,6 s Nebel pro 30 s' in t.inner_text('#doseHint')
+    ev('dismiss()')
+    post('!#power',power=0)
+    print('Direktstarts, Duftsperre, getrennte Ausgänge und Startprofile OK',flush=True)
     post('!#pads button:nth-child(2)',power=1)
     for i,minutes in enumerate([15,30,60,120]):
         click('#timer')

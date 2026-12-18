@@ -18,6 +18,38 @@ und veröffentlicht `firmware.bin` + `version.json` als Release. Die Valora prü
 in Safari mit „Teilen → Zum Home-Bildschirm“ ablegen. Im Setup-WLAN erscheint zuerst
 die WLAN-Einrichtung. Die App läuft ohne externe Ressourcen, auch ohne Internet.
 
+### Licht ohne Duft ab 0.6.1
+
+Tippe bei ausgeschaltetem Gerät im Raum auf **Nur Licht**. Die App sendet in einer
+Anfrage zuerst die Duftsperre, dann Halo, Schriftzug und zuletzt den Einschaltbefehl.
+**Nur Duft** startet nach Bestätigung ohne Licht. Im laufenden Betrieb schaltest du
+Duft und Licht unabhängig. Der Lichtschalter steuert Halo und Schriftzug zusammen.
+Unter **Lichtstil** kannst du beide einzeln einstellen. Die Duftsperre hat Vorrang
+vor Szenen und Boost. Ein ausdrücklich gestarteter Solo-Test kann die Sperre umgehen.
+
+Unter **Gerät → Einschaltverhalten** stehen drei Möglichkeiten zur Wahl.
+
+- **Letzter Stand** übernimmt die am Gerät eingestellten Schalter. Das ist die Voreinstellung.
+- **Nur Licht** sperrt den Duft beim Einschalten und schaltet Halo und Schriftzug ein.
+- **Beides aus** schaltet Valora ein und lässt Duft und Licht aus.
+
+Die Auswahl wird pro Gerät im aktuellen Browser gespeichert und greift beim Einschalten
+über die App, auch per Szene oder Timer. Eine Auswahl ändert den laufenden Betrieb
+nicht. Die Direkttasten haben Vorrang. Die Tasten am Gerät, Zeitpläne, Home Assistant
+und der Neustart verwenden weiterhin den am Diffusor gespeicherten Zustand.
+
+### Intensität und Pausen
+
+Die verfügbare Nebelzeit pro Zyklus entspricht der Zyklusdauer × maximaler Nebelzeit
+in Prozent × Intensität in Prozent. Bei 30 Sekunden und 20 % sind es bei halber
+Intensität rund 3 Sekunden, bei voller rund 6 Sekunden für alle Düfte zusammen.
+Höhere Intensität lässt weniger Pause bis zum nächsten Zyklus. Die 350 ms zwischen
+Kanälen bleiben erhalten. Die Firmware berücksichtigt Füllstand, Durchsatz und
+Duftstärke und sammelt sehr kleine Anteile bis zum Mindeststoß von 1 Sekunde an.
+**Dosierung & Lüfter** zeigt den rechnerischen Richtwert für deine Einstellungen.
+
+### Weitere Funktionen
+
 - **Raum** zeigt deinen Diffusor vor dem Motiv der gewählten Szene. Wische auf dem
   Gerät oder dem Titel nach links oder rechts, um eine Szene anzusehen. Die Pfeile
   führen zur selben Vorschau. „Szene starten“ wendet die Mischung und das Licht an
@@ -34,7 +66,7 @@ die WLAN-Einrichtung. Die App läuft ohne externe Ressourcen, auch ohne Internet
   verwaltest du Rezepte und VALORA1-Codes. Das Gerät speichert bis zu 16 Szenen
   einschließlich eigener Rezepte.
 - **Mixer** zeigt die vier Duftfarben in einer Kugel. Ziehe die Perle zu einem
-  Duft oder stelle die Anteile einzeln ein. Unter **Licht** siehst du die Vorschau
+  Duft oder stelle die Anteile einzeln ein. Unter **Lichtstil** siehst du die Vorschau
   aller 16 Effekte. Wische auf dem Smartphone durch die Effektleiste.
 - **Zeitplan** zeigt die Zeitblöcke des ausgewählten Wochentags im Tagesbogen.
   Ziehen am Bogen verschiebt einen Zeitblock. Die Firmware prüft Anfang und Ende

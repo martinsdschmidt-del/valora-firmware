@@ -108,7 +108,7 @@ input[type=range]::-webkit-slider-thumb{appearance:none;width:22px;height:22px;b
 #levels i{position:absolute;bottom:0;left:0;right:0;border-radius:6px}
 #nextPlan{display:flex;justify-content:center;color:var(--dim);font:550 13px var(--display);gap:7px;padding:0;min-height:44px;margin:-12px 0 -8px}
 #nextPlan svg{width:16px;height:16px}
-#alerts{display:contents}#lock,#update{padding:10px;border:0;border-radius:14px;background:#ffffff15;justify-content:center}
+#alerts{display:contents}#update{padding:10px;border:0;border-radius:14px;background:#ffffff15;justify-content:center}
 #jump{display:none}
 #flacons{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0 20px}
 #flacons button{flex-direction:column;gap:4px;position:relative;overflow:hidden;background:linear-gradient(155deg,#ffffff0d,transparent),#111316;border-radius:20px;padding:16px 6px;font-size:15px}
@@ -398,6 +398,42 @@ body[data-page=setup] .welcome p{color:#e1e1e1}
 #world:after{background:linear-gradient(#05090ee6 0%,#10141888 18%,#0a0c0f1c 32%,#0e101257 49%,#0e1012de 66%,var(--paper) 95%)}
 #signal{top:calc(var(--top) + 54px)}
 }
+
+
+/* Ausgeschaltet sind es Direkttasten, im Betrieb zwei getrennte Schalter. */
+#outputs{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#outputs button{display:flex;align-items:center;gap:9px;min-height:50px;color:#e3e3e3;background:#ffffff0b;border:1px solid #ffffff25;border-radius:16px;padding:0 15px}
+#outputs svg{width:21px;height:21px}
+#outputs [aria-checked=true]{color:var(--tone);background:color-mix(in srgb,var(--tone) 9%,#101214);border-color:color-mix(in srgb,var(--tone) 31%,transparent)}
+#outputs i{display:none}
+.on #outputs i{display:block;width:35px;height:21px;flex-shrink:0;border-radius:16px;background:#56575a;margin-left:auto}
+.on #outputs i:before{content:"";display:block;width:15px;height:15px;margin:3px;border-radius:50%;background:#fff;transition:transform var(--ease)}
+.on #outputs [aria-checked=true] i{background:var(--tone)}
+.on #outputs [aria-checked=true] i:before{transform:translateX(14px);background:#201c18}
+#startModes button{padding-block:18px}
+#startModes small{margin-top:5px;font:400 15px/1.45 -apple-system,system-ui,sans-serif}
+#startModes i{border:2px solid #888;border-radius:50%;height:22px;width:22px;flex-shrink:0}
+#startModes [aria-pressed=true]{color:var(--warm)}
+#startModes [aria-pressed=true] i{background:var(--warm);border-color:var(--warm);box-shadow:inset 0 0 0 4px var(--panel)}
+#home.muted #bars i.lit{background:#aaa}
+#home.muted #energy output{color:#d5d5d5}
+#home.muted #status:before{background:var(--tone);box-shadow:0 0 8px #fff3}
+@media(min-width:900px){#controls{gap:clamp(15px,2.6vh,36px)}#outputs button:not([aria-checked=true]){background:#1b1d20}}
+@media(max-width:899px){
+#room{height:calc(40svh + var(--top));min-height:280px}
+#face{top:calc(58% + var(--top)/2)}
+#controls{gap:clamp(10px,1.35svh,19px);padding-bottom:10px}
+#outputs button{min-height:48px}
+}
+@media(max-height:760px) and (max-width:899px){
+#room{min-height:218px;height:calc(36svh + var(--top))}
+#face{width:clamp(186px,28svh,210px);top:calc(59% + var(--top)/2)}
+#outputs button{min-height:44px}
+#controls{gap:6px;padding-bottom:5px}
+#energy input,#bars{height:44px}
+#nextPlan{margin-top:-6px}
+}
+@media(max-width:365px){#outputs button{padding:0 9px;gap:6px}}
 
 </style></head>
 <body>
@@ -701,12 +737,16 @@ function enqueue(task){
 }
 function overlay(s,p){
   for(const [k,v] of Object.entries(p)){
-    if(k==='mix'){s.mix=v.split(',').map(Number);s.scene=-1}
+    if(k==='alock'){
+      s.alock=!!v;
+      if(v&&!(s.test>=0&&s.solo))s.active=-1
+    }else if(k==='power'){s.power=!!v;if(!v&&s.test<0)s.active=-1}
+    else if(k==='mix'){s.mix=v.split(',').map(Number);s.scene=-1}
     else if(k==='led'||k==='logo')s[k].on=!!v;
     else if(k==='logobri')s.logo.bri=v;
     else if(k.startsWith('led')&&k!=='ledn'){
       s.led[k.slice(3)]=v;if(k==='ledcolor')s.led.auto=false
-    }else if(k==='timer'||k==='boost')s[k]=v*60;
+    }else if(k==='timer'||k==='boost'){s[k]=v*60;if(v>0)s.power=true}
     else if(k==='scene'){
       const a=parseScenes(s.scenes)[v];if(a){s.mix=a.mix;s.intensity=a.intensity;s.led.color=a.color;s.led.auto=false;s.scene=v}
     }else s[k]=v
@@ -823,21 +863,41 @@ function api(path,params={}){
 }
 function set(p,delay=0){
   if(!raw||offline||rebooting||raw.upd.state==='downloading'){connection();refresh();return}
-  const key=Object.keys(p)[0],job={p,names:raw.scenes};
+  const key=p.power!=null&&p.scene==null?'power':Object.keys(p)[0];
+  const starting=!S.power&&(p.power===1||p.timer>0||p.boost>0);
+  if(starting){
+    if(S.test>=0||S.fanTest>0)return toast('Bitte beende zuerst den Testlauf.');
+    if(p.alock==null)p={...startSettings(),...p};
+    if(p.alock!=null&&raw.alock==null)return toast('Dieses Gerät meldet keine Duftsperre.');
+  }
+  const job={p,names:raw.scenes};
   function cancel(k){clearTimeout(pending.get(k)?.timer);pending.delete(k)}
   cancel(key);
   if(key==='scene'||key==='boost')cancel('intensity');
   if(key==='scene'){cancel('mix');cancel('ledcolor')}
-  if(key==='led'&&!p.led){cancel('ledcolor');cancel('ledbri')}
+  if(p.led!=null&&!p.led){cancel('ledcolor');cancel('ledbri')}
   if(p.ledauto)cancel('ledcolor');
-  if(key==='logo'&&!p.logo)cancel('logobri');
+  if(p.logo!=null&&!p.logo)cancel('logobri');
   pending.set(key,job);refresh();
   const submit=()=>enqueue(async()=>{
     if(pending.get(key)!==job)return;
     if(key==='scene'&&(repair||job.names!==raw.scenes)){
       pending.delete(key);refresh();return toast('Szenenliste geändert. Bitte wähle erneut.')
     }
-    try{return offline?null:await request('set',p)}
+    try{
+      if(offline)return null;
+      if(starting&&(raw.test>=0||raw.fanTest>0))return toast('Bitte beende zuerst den Testlauf.');
+      const r=await request('set',p);
+      if(r?.ch){
+        if(p.alock===1&&!r.alock){
+          await request('set',{power:0});
+          return toast('Duftsperre nicht bestätigt. Bitte prüfe das Gerät.')
+        }else if((p.alock!=null&&!!p.alock!==!!r.alock)||(p.led!=null&&!!p.led!==!!r.led?.on)||(p.logo!=null&&!!p.logo!==!!r.logo?.on)){
+          toast('Bitte prüfe die Schalter. Das Gerät hat die Auswahl nicht übernommen.')
+        }
+      }
+      return r
+    }
     finally{if(pending.get(key)===job)pending.delete(key);refresh()}
   });
   if(delay)job.timer=setTimeout(submit,delay);else return submit()
@@ -951,6 +1011,78 @@ const tt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
 function timerMenu(){
   sheet('Ausschalt-Timer',`<p>${S.power?'Wann soll Valora ausgehen?':'Der Timer schaltet Valora jetzt ein.'}</p><div class="stack">${[15,30,60,120].map((v,i)=>`<button class="soft" onclick="set({timer:${v}});dismiss()">${['15 Minuten','30 Minuten','1 Stunde','2 Stunden'][i]}</button>`).join('')}${S.timer?'<button class="border" onclick="set({timer:0});dismiss()">Timer abbrechen</button>':''}</div>`)
 }
+// Startvorgaben sind lokal. Eine Duftsperre darf kein Profil selbst aufheben.
+const profiles={
+  last:['Letzter Stand','Duft, Halo und Schriftzug bleiben wie zuletzt eingestellt.'],
+  light:['Nur Licht','Duft gesperrt, Halo und Schriftzug an.'],
+  idle:['Beides aus','Valora ist an. Du schaltest Duft und Licht einzeln dazu.']
+};
+const profileKey=()=> 'start.'+(demo?'demo':raw.id||base()||'local');
+const sessionProfiles=new Map();
+function profile(){
+  const name=sessionProfiles.get(profileKey())??LS.get(profileKey(),'last');
+  return Object.hasOwn(profiles,name)?name:'last'
+}
+function startSettings(){
+  const name=profile();
+  if(name==='last')return {};
+  const light=+(name==='light');
+  return {alock:1,led:light,logo:light}
+}
+function startTitle(){
+  const p=startSettings(),duft=!(p.alock??S.alock),licht=!!(p.led??(S.led.on||S.logo.on));
+  return duft?(licht?'Duft und Licht':'nur Duft'):(licht?'nur Licht':'beides aus')
+}
+function startMenu(){
+  sheet('Einschaltverhalten',`<p>Was soll beim Einschalten in dieser App aktiv sein?</p>
+  <div id="startModes">${Object.entries(profiles).map(([k,[name,info]])=>`<button class="line" data-mode="${k}" aria-pressed="${profile()===k}" onclick="chooseStart('${k}')"><span class="grow">${name}<small>${info}</small></span><i></i></button>`).join('')}</div>
+  <p>Gilt für dieses Gerät in diesem Browser, auch beim Start per Szene oder Timer. Die Direkttasten „Nur Licht“ und „Nur Duft“ haben Vorrang.</p>
+  <p>Am Gerät, über Home Assistant und bei Zeitplänen gilt der zuletzt am Gerät gespeicherte Zustand.</p>`)
+}
+function chooseStart(k){
+  if(!Object.hasOwn(profiles,k))return;
+  LS.set(profileKey(),k);
+  const saved=LS.get(profileKey(),null)===k;
+  if(saved)sessionProfiles.delete(profileKey());else sessionProfiles.set(profileKey(),k);
+  dismiss();draw();
+  toast(!saved?'Nur bis zum Neuladen gespeichert.':'Startmodus gespeichert')
+}
+function outputClick(light){
+  if(S.power){
+    if(!light)return lockAroma();
+    const on=+!(S.led.on||S.logo.on);
+    return set({led:on,logo:on})
+  }
+  if(!light&&!confirm('Nur Duft einschalten und die Aromatisierung freigeben?\n\n'+warning))return;
+  return set({alock:+light,led:+light,logo:+light,power:1})
+}
+function outputs(){
+  const lit=!!(S.led.on||S.logo.on),locked=!!S.alock;
+  const runningTest=S.test>=0||S.fanTest>0;
+  for(const [id,title,on] of [['fragrance','Duft',!locked],['lighting','Licht',lit]]){
+    const btn=$(id),label=S.power?title:'Nur '+title;
+    btn.querySelector('span').textContent=label;
+    btn.disabled=offline||rebooting||(!S.power&&runningTest)||(!S.power&&S.alock==null);
+    if(S.power){
+      btn.setAttribute('role','switch');btn.setAttribute('aria-checked',on)
+    }else{
+      btn.removeAttribute('role');btn.removeAttribute('aria-checked')
+    }
+  }
+  $('boost').disabled=!S.boost&&(locked||(!S.power&&profile()!=='last'));
+  $('home').classList.toggle('muted',S.power&&locked);
+  const a=S.ch[S.active];
+  return a&&S.test>=0?'Test · '+a.name:!S.power?'Aus · Beim Start '+startTitle():
+    locked?(lit?'Nur Licht · Duft gesperrt':'An · Duft und Licht aus'):
+    a?'Vernebelt '+a.name:!S.intensity?'Duftintensität 0 %':'An · Nebelpause'
+}
+function doseHint(){
+  const node=$('doseHint');
+  if(!node||!S.cycle||S.maxduty==null)return;
+  const seconds=S.cycle*S.maxduty*S.intensity/10000;
+  node.textContent=`Bei ${S.intensity} % Intensität sind etwa ${seconds.toLocaleString('de-DE',{maximumFractionDigits:2})} s Nebel pro ${S.cycle} s für alle Düfte zusammen vorgesehen. Die Pause am Ende wird bei höherer Intensität kürzer.`+(S.alock?' Die Aromatisierung ist gerade gesperrt.':'')
+}
+
 function powerClick(){set({power:+!S.power})}
 function step(n){set({intensity:clip(S.intensity+n,0,100)},220)}
 
@@ -964,11 +1096,13 @@ function home(){
       <div id="titleBar"><button class="round" aria-label="Vorige Szene ansehen" onclick="browse(-1)">${icon('back')}</button><button id="current" onclick="openCurrent()"></button><button class="round" aria-label="Nächste Szene ansehen" onclick="browse(1)">${icon('next')}</button></div>
       <div id="status"></div><div id="previewing" class="row" hidden><button class="primary" onclick="startPreview()">Szene starten</button><button class="round" aria-label="Zur laufenden Auswahl" onclick="selectPreview('')">${icon('close')}</button></div>
     </div>
-    <div id="alerts"><button id="lock" class="line danger" onclick="lockAroma()">Duft gesperrt · Freigeben ${icon('next')}</button><button class="line" id="update" onclick="firmware()">Update verfügbar ${icon('next')}</button></div>
+    <div id="outputs"><button id="fragrance" onclick="outputClick(false)">${icon('brand')}<span></span><i></i></button>
+      <button id="lighting" onclick="outputClick(true)">${icon('light')}<span></span><i></i></button></div>
+    <div id="alerts"><button class="line" id="update" onclick="firmware()">Update verfügbar ${icon('next')}</button></div>
     <div id="energy">${range('Intensität','intensity').replace('</label>',`<span id="bars" aria-hidden="true">${Array.from({length:53},(_,i)=>`<i style="height:${Math.round(11+(i%4?0:8)+9*i/53)}px"></i>`).join('')}</span></label>`)}</div>
     <div id="equipment"><button id="timer" onclick="timerMenu()"></button><button id="boost" onclick="set({boost:S.boost?0:10})"></button>
       <button class="round" id="power" onclick="powerClick()">${icon('power')}</button>
-      <button onclick="go('light')">${icon('light')} Licht</button><button onclick="go('mix')">${icon('mix')} Mixer</button></div>
+      <button onclick="go('light')">${icon('device')} Lichtstil</button><button onclick="go('mix')">${icon('mix')} Mixer</button></div>
     <div id="jump" aria-label="Szenenvorschau"></div>
     <div id="shortcuts">
       <button onclick="go('scenes')"><div id="travelFan" aria-hidden="true">${[4,1,0].map(i=>tile(i,'b')).join('')}</div>Duftreisen</button>
@@ -1024,7 +1158,7 @@ function swipes(el,move,drag){
   el.onpointerleave=e=>{if(!e.buttons)end(e)}
 }
 function updateHome(){
-  const list=scenes(),a=list[S.scene],active=S.ch[S.active];
+  const list=scenes(),a=list[S.scene];
   if(peek===a?.name||!list.some(s=>s.name===peek))peek='';
   const v=peek?list.find(s=>s.name===peek):a,source=libByName(v?.name);
   const title=v?.name||'Eigene Mischung';
@@ -1033,10 +1167,11 @@ function updateHome(){
   $('where').textContent=(peek?'Vorschau · ':'')+(source?.p||'Mein Duft');
   $('previewing').hidden=!peek;
   all('#titleBar .round').forEach(e=>e.disabled=!list.length);
-  $('status').textContent=offline?'Verbindung unterbrochen':peek?(S.power?'Aktiv · '+(a?.name||'Eigene Mischung'):'Gerät aus'):active?'Vernebelt '+active.name:!S.power?'Aus':S.alock?'Nur Licht':'An · Nebelpause';
+  const status=outputs();
+  $('status').textContent=offline?'Verbindung unterbrochen':peek?(S.power?'Aktiv · '+(a?.name||'Eigene Mischung'):'Gerät aus'):status;
   $('home').classList.toggle('on',!!S.power);$('home').classList.toggle('offline',offline);
   $('power').setAttribute('aria-label',S.power?'Ausschalten':'Einschalten');
-  $('lock').hidden=!S.alock;$('update').hidden=S.upd.state!=='available';
+  $('update').hidden=S.upd.state!=='available';
   const rgb=hexToRgb(hex(v?.color||mixColorHex(S.mix,S.ch)));
   const tone=lerp(rgb,[255,246,236],.4);
   $('home').style.setProperty('--tone','rgb('+tone.join()+')');
@@ -1726,13 +1861,15 @@ function forget(i){
 function device(){
   return `<div class="page split" id="settings"><div><h1>${esc(S.name||'Valora')}</h1><p>${esc(S.room)} · Firmware ${esc(S.fw)}</p>
     <div class="line"><b id="aroma"></b>${toggle('','Aromatisierung','lockAroma()')}</div>
+    <button id="startup" class="line" onclick="startMenu()">${icon('power')}<span class="grow">Einschaltverhalten<small id="startLabel"></small></span>${icon('next')}</button>
     ${menu('Name & Raum','identity()','','home')}${menu('Geräte verwalten','rooms()',devices.length+' gespeichert','device')}
     <h2>Kartuschen</h2><div id="slots"></div></div>
     <div><h2>Betrieb</h2>${menu('Dosierung & Lüfter','dosing()','','brand')}${menu('Testmodus & Anschlüsse','tests()','','boost')}${menu('Licht & Touch','touch()','','light')}
     <h2>System</h2>${menu('Home Assistant','mqtt()',S.mqtt.connected?'Verbunden':'MQTT')+menu('WLAN','wifi()',S.ssid)+menu('Firmware & Updates','firmware()',S.upd.state==='available'?'Update verfügbar':S.fw)+menu('Info & Neustart','info()')}</div></div>`
 }
 function updateDevice(){
-  $('aroma').textContent=S.alock?'Nur Licht · Duft gesperrt':'Aromatisierung';
+  $('startLabel').textContent=profiles[profile()][0];
+  $('aroma').textContent=S.alock?'Duft gesperrt':'Aromatisierung';
   q('#settings .switch').setAttribute('aria-checked',!S.alock);
   const el=$('slots'),key=JSON.stringify(S.ch.map((c,i)=>[c.name,c.scent,nfc(i),Math.round(c.level),c.color]));
   if(el.key!==key){el.key=key;el.innerHTML=S.ch.map((c,i)=>menu((i+1)+' · '+(c.name||'Frei'),`slot(${i})`,nfc(i)+' · '+Math.round(c.level)+' %',c.scent).replace('class="line"', 'class="line" style="--scent:#'+hex(c.color)+'"')).join('')}
@@ -1749,7 +1886,7 @@ function lockAroma(){
   if(!S.alock||confirm('Aromatisierung freigeben?\n\n'+warning))set({alock:+!S.alock})}
 function dosing(){
   sheet('Dosierung & Lüfter',range('Zyklus','cycle',10,300,' s')+range('Maximale Nebelzeit','maxduty',2)+
-    '<p>Anteil des Zyklus bei voller Intensität.</p>'+switchRow('fanen','Lüfter benutzen')+range('Lüfter','fan',20)+range('Nachlauf','fanover',0,120,' s')+
+    '<p>Anteil des Zyklus bei voller Intensität.</p><p id="doseHint"></p>'+switchRow('fanen','Lüfter benutzen')+range('Lüfter','fan',20)+range('Nachlauf','fanover',0,120,' s')+
     (S.mesh?'':switchRow('quiet','Leise-Modus'))+form(field('fanhz','PWM-Frequenz (Hz)',S.fanhz,'number','min="100" max="25000" required'),'Frequenz speichern'));
   submit(p=>save('set',p,r=>r.fanhz===+p.fanhz));draw()
 }
@@ -1882,6 +2019,7 @@ function install(){
   if(S.upd.state==='available'&&confirm('Version '+S.upd.latest+' installieren? Valora startet neu. Bitte lass das Gerät am Strom.'))api('update/install')
 }
 function updateSheet(){
+  doseHint();
   if(modalName==='cartridges')updateCartridges();
   if(!$('modal').open)return;
   if(modalName==='firmware'){
