@@ -172,6 +172,7 @@ dialog,#sheetHead,.stopbar{background-color:var(--panel)}dialog{box-shadow:0 12p
 .switch[aria-checked=true]:after{background:#211c17}
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.settings h2 small{font-weight:400;opacity:.6;font-size:.8em}.settings .hint{font-size:13px;opacity:.75;margin:-4px 0 8px}
 .filters [data-off],.line[data-off]{opacity:.5}.filters svg{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
 #gallery small.lack{color:#ffbf97}.range.free{opacity:.45}.range.free input{pointer-events:none}
 #tripMenu{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:start;gap:8px}#tripMenu::-webkit-scrollbar{display:none}#tripMenu .border{white-space:nowrap;flex:none}
@@ -583,7 +584,7 @@ function simulation(fw="Demo", password=null){
   const st = {
     fw, id: "valora_demo", name: "Valora", room: "Wohnzimmer", host: "valora", power: true, intensity: 55, mix: [50, 40, 10, 0], scene: 0,
     cycle: 30, maxduty: 40, quiet: false, fan: 55, fanhz: 500, fanover: 2, fanen: true, mesh: true, led: { on: true, bri: 75, color: "FFE2A8", auto: false, fx: 0, spd: 50, c2: "4FA3D9", dir: 0, start: 0, fade: true }, logo: { on: true, bri: 50 }, timer: 0, boost: 0, time: "", ap: false, ip: "192.168.1.42",
-    rssi: -54, ssid: "Zuhause", mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
+    rssi: -54, ssid: "Zuhause", ssid2: "", wifiused: 1, mqtt: { en: true, host: "homeassistant.local", port: 1883, user: "", connected: true }, touchth: 6, ledn: 48, statusled: false, upd: { latest: "", notes: "", state: "idle" }, touch: [0.4, -0.2, 0.3],
     ch: [{ name: "Zitrus", color: "F5B83D", cap: 20, flow: 2.0, str: 1.0, used: 4.1, level: 79.5, scent: "citrus" }, { name: "Meeresbrise", color: "4FA3D9", cap: 20, flow: 2.0, str: 1.2, used: 7.6, level: 62, scent: "ocean" },
     { name: "Lavendel", color: "9B7FD1", cap: 20, flow: 2.0, str: 1.4, used: 2.2, level: 89, scent: "lavender" }, { name: "Zedernholz", color: "9C6B3E", cap: 20, flow: 1.6, str: 0.9, used: 17.4, level: 13, scent: "cedar" }],
     active: -1, test: -1, testLeft: 0, alock: false, solo: false, fanOut: 0, fanTest: 0, pins: { ch: [4, 5, 6, 7], fan: 15, fanHz: 500, led: 17, logo: 18, touch: [11, 12, 13], nfc: { sck: 40, mosi: 41, miso: 42, rst: 38, ss: [39, -1, -1, -1] } }, uptime: 93784, detect: "nfc", nfc: [{ ok: true, uid: "04A1B2C3D4E5F6", known: true }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }, { ok: false, uid: "", known: false }],
@@ -713,7 +714,7 @@ function simulation(fw="Demo", password=null){
     if(path==='update/install'&&st.upd.state==='available'){st.upd.state='downloading';next=now+2800}
     if(path==='mqtt'||path==='wifi'||path==='restart'){
       if(path==='mqtt')st.mqtt={en:p.en==1,host:p.host,port:+p.port,user:p.user,connected:p.en==1&&!!p.host};
-      if(path==='wifi')Object.assign(st,{host:p.host,ssid:p.ssid,ap:false});
+      if(path==='wifi')Object.assign(st,{host:p.host,ssid:p.ssid,ssid2:p.ssid2??st.ssid2,wifiused:1,ap:false});
       reboot=now+2600;return {ok:true,restart:true};
     }
     tick();return clone(st)
@@ -1902,7 +1903,7 @@ function device(){
     ${menu('Name & Raum','identity()','','home')}${menu('Geräte verwalten','rooms()',devices.length+' gespeichert','device')}
     <h2>Kartuschen</h2><div id="slots"></div></div>
     <div><h2>Betrieb</h2>${menu('Dosierung & Lüfter','dosing()','','brand')}${menu('Testmodus & Anschlüsse','tests()','','boost')}${menu('Licht & Touch','touch()','','light')}
-    <h2>System</h2>${menu('Home Assistant','mqtt()',S.mqtt.connected?'Verbunden':'MQTT')+menu('WLAN','wifi()',S.ssid)+menu('Firmware & Updates','firmware()',S.upd.state==='available'?'Update verfügbar':S.fw)+menu('Info & Neustart','info()')}</div></div>`
+    <h2>System</h2>${menu('Home Assistant','mqtt()',S.mqtt.connected?'Verbunden':'MQTT')+menu('WLAN','wifi()',(S.wifiused===2?S.ssid2:S.ssid)+(S.ssid2?' · 2 WLANs':''))+menu('Firmware & Updates','firmware()',S.upd.state==='available'?'Update verfügbar':S.fw)+menu('Info & Neustart','info()')}</div></div>`
 }
 function updateDevice(){
   $('startLabel').textContent=profiles[profile()][0];
@@ -2013,7 +2014,7 @@ function calibrate(i){
 
 function info(){
   sheet('Info & System',[
-    ['Firmware',S.fw],['Geräte-ID',S.id],['IP-Adresse',S.ip],['WLAN',S.ssid],['Signal',S.rssi+' dBm'],['Laufzeit',floor(S.uptime/3600)+' h '+floor(S.uptime%3600/60)+' min'],['Adresse','http://'+S.host+'.local']
+    ['Firmware',S.fw],['Geräte-ID',S.id],['IP-Adresse',S.ip],['WLAN',(S.wifiused===2?S.ssid2+' (zweites WLAN)':S.ssid)],['Signal',S.rssi+' dBm'],['Laufzeit',floor(S.uptime/3600)+' h '+floor(S.uptime%3600/60)+' min'],['Adresse','http://'+S.host+'.local']
   ].map(([k,v])=>`<div class="line">${k}<b>${esc(v??'–')}</b></div>`).join('')+'<button class="border full" onclick="restart()">Gerät neu starten</button>')
 }
 async function restart(){if(confirm('Valora neu starten?')&&await api('restart'))dismiss()}
@@ -2028,7 +2029,10 @@ function mqtt(){
   })
 }
 function wifiForm(){
-  return form(field('ssid','WLAN-Name (SSID)',S.ssid,'text','required maxlength="32"')+field('pass','WLAN-Passwort','','password','autocomplete="new-password"')+field('host','Gerätename im Netzwerk',S.host||'valora','text','required maxlength="20" pattern="[a-zA-Z0-9][a-zA-Z0-9\\x2D]*"'),'Speichern & neu starten')+
+  const known=!!S.ssid&&!S.ap,known2=!!S.ssid2;
+  return form(field('ssid','WLAN-Name (SSID)',S.ssid,'text','required maxlength="32"')+field('pass','WLAN-Passwort','',  'password',`autocomplete="new-password" placeholder="${known?'Leer lassen = unverändert':''}"`)+
+    `<h2>Zweites WLAN (optional)</h2><p class="hint">Zum Beispiel dein iPhone-Hotspot. Valora nimmt automatisch das, das gerade da ist. Am iPhone „Kompatibilität maximieren“ einschalten.</p>`+
+    field('ssid2','Zweites WLAN (SSID)',S.ssid2||'','text','maxlength="32"')+field('pass2','Passwort zweites WLAN','','password',`autocomplete="new-password" placeholder="${known2?'Leer lassen = unverändert':''}"`)+field('host','Gerätename im Netzwerk',S.host||'valora','text','required maxlength="20" pattern="[a-zA-Z0-9][a-zA-Z0-9\\x2D]*"'),'Speichern & neu starten')+
     `<a href="${esc(base())}/wifi">Einfache WLAN-Seite öffnen</a>`
 }
 function wifi(){sheet('WLAN',wifiForm());submit(saveWifi)}
@@ -2038,7 +2042,9 @@ function setup(){
 async function saveWifi(p){
   if(!p.ssid.trim())return toast('Bitte gib dein WLAN ein.');
   const host=p.host.toLowerCase();
-  if(!await api('wifi',{ssid:p.ssid,pass:p.pass,host}))return;
+  const ssid2=(p.ssid2||'').trim();
+  const pass=p.pass||(p.ssid===S.ssid&&!S.ap?'********':''),pass2=p.pass2||(ssid2&&ssid2===S.ssid2?'********':'');
+  if(!await api('wifi',{ssid:p.ssid,pass,ssid2,pass2,host}))return;
   dismiss();page='done';q('main').innerHTML=`<div class="page welcome"><h1>Fast geschafft</h1><p>Wechsle zurück in dein WLAN. Öffne danach</p><a href="http://${esc(host)}.local">http://${esc(host)}.local</a><p>Auf dem iPhone in Safari<br>Teilen → Zum Home-Bildschirm</p></div>`
 }
 function firmware(){

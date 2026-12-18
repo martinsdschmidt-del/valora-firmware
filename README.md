@@ -57,6 +57,14 @@ gesperrt. Unter **Szenen** zeigt der Filter standardmäßig die verfügbaren Rei
 umschaltbar auf „Fehlt etwas“ oder „Alle“, dazu Filter nach einzelnem Duft und
 Kollektion. **Einzeldüfte** startet einen eingesetzten Duft pur.
 
+### Zweites WLAN ab 0.6.3
+
+Unter Gerät → WLAN lässt sich ein zweites Netz eintragen, z. B. der iPhone-Hotspot.
+Beim Start probiert Valora erst das Heim-WLAN, dann das zweite. Fällt das verbundene
+WLAN im Betrieb 45 s aus, wechselt sie zum anderen. Im Setup-Modus sucht sie jede
+Minute nach einem bekannten WLAN und startet neu, sobald eins da ist.
+Passwortfelder leer lassen = unverändert.
+
 ### Weitere Funktionen
 
 - **Raum** zeigt deinen Diffusor vor dem Motiv der gewählten Szene. Wische auf dem

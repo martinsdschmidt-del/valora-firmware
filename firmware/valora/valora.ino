@@ -74,6 +74,9 @@ uint32_t timerOffAt = 0;       // millis, 0 = aus
 uint32_t boostUntil = 0; int boostSaved = -1;
 
 String wifiSsid, wifiPass;
+String wifiSsid2, wifiPass2;            // zweites WLAN, z. B. iPhone-Hotspot
+int    wifiUsed = 0;                   // 1 oder 2: welches WLAN gerade verbunden ist
+uint32_t wifiLostAt = 0, apScanAt = 0;
 bool   mqttEn = false; String mqttHost, mqttUser, mqttPass; int mqttPort = 1883;
 
 // Dosier-Statemachine
@@ -187,6 +190,7 @@ void loadPrefs() {
     "Spa|0,50,35,15|45|9FE0D8");
   schedStr = prefs.getString("sd", "");
   wifiSsid = prefs.getString("ws", "");
+  wifiSsid2 = prefs.getString("ws2", ""); wifiPass2 = prefs.getString("wp2", "");
   wifiPass = prefs.getString("wp", "");
   mqttEn = prefs.getBool("me", false);
   mqttHost = prefs.getString("mh", "");
@@ -701,7 +705,7 @@ String stateJson() {
   struct tm t; char tb[8] = "--:--"; if (getLocalTime(&t, 0)) strftime(tb, sizeof(tb), "%H:%M", &t);
   j += ",\"time\":\"" + String(tb) + "\",\"ap\":" + String(apMode ? "true" : "false");
   j += ",\"ip\":\"" + (apMode ? WiFi.softAPIP().toString() : WiFi.localIP().toString()) + "\",\"rssi\":" + String(apMode ? 0 : WiFi.RSSI());
-  j += ",\"ssid\":\"" + jsonEsc(wifiSsid) + "\"";
+  j += ",\"ssid\":\"" + jsonEsc(wifiSsid) + "\",\"ssid2\":\"" + jsonEsc(wifiSsid2) + "\",\"wifiused\":" + String(apMode ? 0 : wifiUsed);
   j += ",\"mqtt\":{\"en\":" + String(mqttEn ? "true" : "false") + ",\"host\":\"" + jsonEsc(mqttHost) + "\",\"port\":" + String(mqttPort) + ",\"user\":\"" + jsonEsc(mqttUser) + "\",\"connected\":" + String(mqtt.connected() ? "true" : "false") + "}";
   j += ",\"upd\":{\"latest\":\"" + jsonEsc(updLatest) + "\",\"notes\":\"" + jsonEsc(updNotes) + "\",\"state\":\"" + jsonEsc(updState) + "\"}";
   j += ",\"alock\":" + String(aromaLock ? "true" : "false") + ",\"solo\":" + String(testSolo ? "true" : "false");
@@ -844,18 +848,28 @@ void setupHttp() {
   });
   server.on("/wifi", HTTP_ANY, []() {
     if (server.method() == HTTP_POST && server.arg("ssid").length()) {
-      prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass")); prefs.end();
+      prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass"));
+      if (server.hasArg("ssid2")) { prefs.putString("ws2", server.arg("ssid2")); prefs.putString("wp2", server.arg("ssid2").length() ? server.arg("pass2") : ""); }
+      prefs.end();
       server.send(200, "text/html; charset=utf-8", "<meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:24px'><h2>Gespeichert</h2>Valora startet neu. Verbinde dich wieder mit deinem WLAN und öffne <b>http://valora.local</b>");
       delay(800); ESP.restart(); return;
     }
     String h = "<meta name=viewport content='width=device-width,initial-scale=1'><body style='font:18px sans-serif;padding:24px;max-width:420px'><h2>Valora WLAN</h2><form method=post action=/wifi>"
                "Netzwerk (SSID)<br><input name=ssid value='" + wifiSsid + "' style='width:100%;font-size:18px;padding:8px;margin:6px 0 14px'><br>"
                "Passwort<br><input name=pass type=password style='width:100%;font-size:18px;padding:8px;margin:6px 0 18px'><br>"
+               "<b>Zweites WLAN</b> (z. B. iPhone-Hotspot, optional)<br>Netzwerk<br><input name=ssid2 value='" + wifiSsid2 + "' style='width:100%;font-size:18px;padding:8px;margin:6px 0 14px'><br>"
+               "Passwort<br><input name=pass2 type=password style='width:100%;font-size:18px;padding:8px;margin:6px 0 18px'><br>"
                "<button style='width:100%;font-size:18px;padding:12px'>Speichern &amp; neu starten</button></form>";
     server.send(200, "text/html; charset=utf-8", h);
   });
   server.on("/api/wifi", HTTP_POST, []() {
-    prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid")); prefs.putString("wp", server.arg("pass"));
+    prefs.begin("valora", false); prefs.putString("ws", server.arg("ssid"));
+    if (server.arg("pass") != "********") prefs.putString("wp", server.arg("pass"));       // ******** = unverändert
+    if (server.hasArg("ssid2")) {
+      prefs.putString("ws2", server.arg("ssid2"));
+      if (server.arg("ssid2").length() == 0) prefs.putString("wp2", "");
+      else if (server.arg("pass2") != "********") prefs.putString("wp2", server.arg("pass2"));
+    }
     if (server.hasArg("host") && server.arg("host").length()) prefs.putString("hn", clean(server.arg("host"), 20));
     prefs.end();
     cors(); server.send(200, "application/json", "{\"ok\":true,\"restart\":true}"); delay(600); ESP.restart();
@@ -943,19 +957,50 @@ void mqttLoop() {
 // ---------------------------------------------------------------- WLAN
 void startAP() {
   apMode = true;
-  WiFi.mode(WIFI_AP);
+  WiFi.mode(WIFI_AP_STA);                                   // STA nur zum Suchen nach bekannten WLANs
   String ssid = "Valora-Setup-" + devId.substring(devId.length() - 4);
   WiFi.softAP(ssid.c_str(), AP_PASSWORD);
   dns.start(53, "*", WiFi.softAPIP());
   Serial.printf("AP-Modus: %s / %s -> http://192.168.4.1\n", ssid.c_str(), AP_PASSWORD);
 }
+// Im Betrieb: Ist das WLAN 45 s weg, abwechselnd das andere probieren (blockiert nicht, Dosierung läuft weiter).
+void wifiWatch() {
+  if (apMode || wifiSsid2.length() == 0) return;
+  if (WiFi.status() == WL_CONNECTED) { wifiLostAt = 0; return; }
+  uint32_t now = millis();
+  if (wifiLostAt == 0) { wifiLostAt = now; return; }
+  if (now - wifiLostAt < 45000UL) return;
+  wifiUsed = wifiUsed == 1 ? 2 : 1;
+  const String &sid = wifiUsed == 1 ? wifiSsid : wifiSsid2, &pw = wifiUsed == 1 ? wifiPass : wifiPass2;
+  Serial.printf("WLAN weg, versuche %d: %s\n", wifiUsed, sid.c_str());
+  WiFi.disconnect(); WiFi.begin(sid.c_str(), pw.c_str());
+  wifiLostAt = now;
+}
+// Im Setup-Modus: jede Minute nach bekannten WLANs suchen und neu starten, sobald eins da ist.
+void apWatch() {
+  if (!apMode || (wifiSsid.length() == 0 && wifiSsid2.length() == 0)) return;
+  int n = WiFi.scanComplete();
+  if (n >= 0) {
+    for (int i = 0; i < n; i++) { String f = WiFi.SSID(i); if (f.length() && (f == wifiSsid || f == wifiSsid2)) { Serial.println("Bekanntes WLAN gefunden, Neustart"); delay(200); ESP.restart(); } }
+    WiFi.scanDelete();
+  }
+  if (n != WIFI_SCAN_RUNNING && millis() - apScanAt > 60000UL) { apScanAt = millis(); WiFi.scanNetworks(true); }
+}
 void setupWifi() {
   WiFi.setHostname(hostName.c_str());
   if (wifiSsid.length() == 0) { startAP(); return; }
   WiFi.mode(WIFI_STA);
-  WiFi.begin(wifiSsid.c_str(), wifiPass.c_str());
-  uint32_t t0 = millis();
-  while (WiFi.status() != WL_CONNECTED && millis() - t0 < 20000) { delay(250); Serial.print('.'); }
+  for (int pass = 0; pass < 2 && WiFi.status() != WL_CONNECTED; pass++) {      // erst Heim-WLAN, dann zweites WLAN, zweimal
+    for (int n = 1; n <= 2 && WiFi.status() != WL_CONNECTED; n++) {
+      const String &sid = n == 1 ? wifiSsid : wifiSsid2, &pw = n == 1 ? wifiPass : wifiPass2;
+      if (sid.length() == 0) continue;
+      Serial.printf("\nWLAN %d: %s", n, sid.c_str());
+      WiFi.begin(sid.c_str(), pw.c_str());
+      uint32_t t0 = millis();
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < (wifiSsid2.length() ? 12000UL : 20000UL)) { delay(250); Serial.print('.'); }
+      if (WiFi.status() == WL_CONNECTED) wifiUsed = n; else WiFi.disconnect();
+    }
+  }
   if (WiFi.status() != WL_CONNECTED) { Serial.println("\nWLAN fehlgeschlagen"); startAP(); return; }
   WiFi.setSleep(false);
   Serial.printf("\nWLAN ok: %s  http://%s.local\n", WiFi.localIP().toString().c_str(), hostName.c_str());
@@ -1063,7 +1108,8 @@ void setup() {
 
 void loop() {
   uint32_t now = millis();
-  if (apMode) { dns.processNextRequest(); if (wifiSsid.length() && now > 600000UL) ESP.restart(); }  // alle 10 min neu versuchen
+  if (apMode) { dns.processNextRequest(); apWatch(); if (wifiSsid.length() && now > 600000UL && WiFi.softAPgetStationNum() == 0) ESP.restart(); }  // spätestens alle 10 min neu versuchen, aber nicht während jemand einrichtet
+  wifiWatch();
   else ArduinoOTA.handle();
   server.handleClient();
   doseLoop();

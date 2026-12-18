@@ -504,7 +504,7 @@ def run(pw):
     states('setup')
     fill('[name=host]','rose')
     result=post('!.settings button','wifi',host='rose')
-    assert set(result)=={'ssid','pass','host'} and 'http://rose.local' in t.inner_text('main')
+    assert set(result)=={'ssid','pass','ssid2','pass2','host'} and 'http://rose.local' in t.inner_text('main')
     assert 'Zum Home-Bildschirm' in t.inner_text('main')
     wait('!rebooting&&!offline')
     reload()
