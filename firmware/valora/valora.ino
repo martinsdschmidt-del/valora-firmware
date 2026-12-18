@@ -1109,8 +1109,7 @@ void setup() {
 void loop() {
   uint32_t now = millis();
   if (apMode) { dns.processNextRequest(); apWatch(); if (wifiSsid.length() && now > 600000UL && WiFi.softAPgetStationNum() == 0) ESP.restart(); }  // spätestens alle 10 min neu versuchen, aber nicht während jemand einrichtet
-  wifiWatch();
-  else ArduinoOTA.handle();
+  else { ArduinoOTA.handle(); wifiWatch(); }
   server.handleClient();
   doseLoop();
   touchLoop();
