@@ -96,7 +96,42 @@ int   fanOverSec = FAN_OVERRUN_MS / 1000;   // Nachlauf nach dem letzten Impuls
 bool  fanEn = true;              // Lüfter überhaupt benutzen
 
 // Infrastruktur
-WebServer server(80);
+// WebServer mit lokalem Aufruf: Die App-API läuft so auch über MQTT (Home-Assistant-Karte).
+class VServer : public WebServer {
+public:
+  using WebServer::WebServer;
+  bool runLocal(HTTPMethod m, const String &uri, const String &body) {
+    int n = 0; for (int i = 0; i < (int)body.length(); i++) if (body[i] == '&') n++;
+    RequestArgument *args = body.length() ? new RequestArgument[n + 1] : nullptr; int cnt = 0;
+    for (int a = 0; body.length() && a <= (int)body.length();) {
+      int e = body.indexOf('&', a); if (e < 0) e = body.length();
+      String kv = body.substring(a, e); int q = kv.indexOf('=');
+      args[cnt].key = dec(q < 0 ? kv : kv.substring(0, q)); args[cnt].value = q < 0 ? String("") : dec(kv.substring(q + 1));
+      if (args[cnt].key.length()) cnt++;
+      a = e + 1;
+    }
+    RequestArgument *oldA = _currentArgs, *oldP = _postArgs; int oldC = _currentArgCount, oldPL = _postArgsLen;
+    HTTPMethod oldM = _currentMethod; String oldU = _currentUri;
+    _currentArgs = args; _currentArgCount = cnt; _postArgs = nullptr; _postArgsLen = 0; _currentMethod = m; _currentUri = uri;
+    bool found = false;
+    for (RequestHandler *h = _firstHandler; h; h = h->next()) if (h->canHandle(*this, m, uri)) { h->handle(*this, m, uri); found = true; break; }
+    _currentArgs = oldA; _currentArgCount = oldC; _postArgs = oldP; _postArgsLen = oldPL; _currentMethod = oldM; _currentUri = oldU;
+    delete[] args;
+    return found;
+  }
+  static String dec(const String &t) {
+    String o; o.reserve(t.length());
+    for (int i = 0; i < (int)t.length(); i++) {
+      char c = t[i];
+      if (c == '+') o += ' ';
+      else if (c == '%' && i + 2 < (int)t.length()) { char h[3] = {t[i + 1], t[i + 2], 0}; o += (char)strtol(h, nullptr, 16); i += 2; }
+      else o += c;
+    }
+    return o;
+  }
+};
+VServer server(80);
+String *mqttResp = nullptr; int mqttCode = 200;   // gesetzt, solange eine API-Anfrage über MQTT läuft
 DNSServer dns;
 Preferences prefs;
 WiFiClient netClient;
@@ -742,9 +777,9 @@ String stateJson() {
 
 // ---------------------------------------------------------------- HTTP
 bool otaOk = false;
-void cors() { server.sendHeader("Access-Control-Allow-Origin", "*"); server.sendHeader("Access-Control-Allow-Headers", "Content-Type"); server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS"); }
-void sendState() { cors(); server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", stateJson()); }
-void sendErr(const char *m) { cors(); server.send(400, "application/json", String("{\"error\":\"") + m + "\"}"); }
+void cors() { if (mqttResp) return; server.sendHeader("Access-Control-Allow-Origin", "*"); server.sendHeader("Access-Control-Allow-Headers", "Content-Type"); server.sendHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS"); }
+void sendState() { if (mqttResp) { *mqttResp = stateJson(); mqttCode = 200; return; } cors(); server.sendHeader("Cache-Control", "no-store"); server.send(200, "application/json", stateJson()); }
+void sendErr(const char *m) { if (mqttResp) { *mqttResp = String("{\"error\":\"") + m + "\"}"; mqttCode = 400; return; } cors(); server.send(400, "application/json", String("{\"error\":\"") + m + "\"}"); }
 
 void setupHttp() {
   server.on("/", HTTP_GET, []() {
@@ -930,6 +965,25 @@ void publishState() {
 }
 void onMqtt(char *topic, byte *payload, unsigned int len) {
   String tp(topic), v; v.reserve(len); for (unsigned i = 0; i < len; i++) v += (char)payload[i];
+  int ap = tp.indexOf("/api/");
+  if (ap >= 0) {                                   // valora/<id>/api/<pfad>, Nutzlast "<id>\n<form-daten>" -> Antwort auf valora/<id>/resp
+    String path = tp.substring(ap + 5), rid = v, body = "";
+    int nl = v.indexOf('\n'); if (nl >= 0) { rid = v.substring(0, nl); body = v.substring(nl + 1); }
+    static const char *OK_PATHS[] = {"state", "set", "scenes", "sched", "channel", "refill", "nfc/learn", "test", "fantest", "stopall", "update/check", "update/install"};
+    bool allowed = false; for (auto x : OK_PATHS) if (path == x) allowed = true;
+    if (path == "set" && body.indexOf("otapw=") >= 0) allowed = false;
+    String out; mqttCode = 200;
+    if (!allowed) { out = "{\"error\":\"Nur direkt am Gerät (valora.local)\"}"; mqttCode = 400; }
+    else {
+      mqttResp = &out;
+      if (!server.runLocal(path == "state" ? HTTP_GET : HTTP_POST, "/api/" + path, body)) { out = "{\"error\":\"unbekannt\"}"; mqttCode = 404; }
+      mqttResp = nullptr;
+    }
+    rid.replace("\"", "");
+    String msg = "{\"id\":\"" + rid.substring(0, 40) + "\",\"code\":" + String(mqttCode) + ",\"body\":" + (out.length() ? out : String("null")) + "}";
+    mqtt.publish((baseT() + "/resp").c_str(), msg.c_str(), false);
+    return;
+  }
   int p = tp.indexOf("/set/"); if (p < 0) return;
   String k = tp.substring(p + 5);
   if (k == "power" || k == "led" || k == "logo") applySetting(k, v == "ON" ? "1" : "0");
@@ -947,6 +1001,7 @@ void mqttLoop() {
     if (!ok) return;
     mqtt.publish(will.c_str(), "online", true);
     mqtt.subscribe((baseT() + "/set/#").c_str());
+    mqtt.subscribe((baseT() + "/api/#").c_str());
     mqttDiscoveryDirty = true; mqttStateDirty = true;
   }
   mqtt.loop();
@@ -1101,7 +1156,7 @@ void setup() {
   setupWifi();
   if (!apMode && MDNS.begin(hostName.c_str())) MDNS.addService("http", "tcp", 80);
   setupHttp();
-  mqtt.setServer(mqttHost.c_str(), mqttPort); mqtt.setCallback(onMqtt); mqtt.setBufferSize(1600);
+  mqtt.setServer(mqttHost.c_str(), mqttPort); mqtt.setCallback(onMqtt); mqtt.setBufferSize(8192);
   ledDirty = true;
   Serial.println("VALORA bereit.");
 }

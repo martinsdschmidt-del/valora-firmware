@@ -773,7 +773,7 @@ function accept(j){
   raw={active:-1,scene:-1,test:-1,time:'--:--',mix:[0,0,0,0],scenes:'',sched:'',ledn:48,mesh:true,...j,
     led:{bri:1,color:'FFB070',c2:'4FA3D9',fx:0,spd:50,start:0,...j.led},logo:j.logo||{},mqtt:j.mqtt||{},pins:j.pins||{},upd:j.upd||{},nfc:j.nfc||[]};
   raw.ch=Array.from({length:4},(_,i)=>({...j.ch[i],color:hex(j.ch[i]?.color)}));
-  if(previous&&previous!==j.fw&&!demo&& !devices[curDev].host){location.reload();return}
+  if(previous&&previous!==j.fw&&!demo&&!window.valoraBridge&&!devices[curDev].host){location.reload();return}
   offline=false;rebooting=false;fails=0;okOnce=true;
   refresh()
 }
@@ -782,7 +782,10 @@ async function request(path,params){
   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),5000);
   try{
     if(demo)j=sim.handle(path,params);
-    else {
+    else if(window.valoraBridge){                       // Home-Assistant-Karte: Anfrage läuft über MQTT
+      const r=await window.valoraBridge(path,params||null);
+      j=r&&r.body;if(r&&r.code>=300&&!(j&&j.error))throw Error()
+    }else {
       const opt={cache:'no-store',signal:controller.signal};
       if(params)Object.assign(opt,{method:'POST',body:new URLSearchParams(params)});
       const res=await fetch(base()+'/api/'+path,opt);
@@ -792,7 +795,7 @@ async function request(path,params){
     if(!j||(!j.error&&!j.ok&&!j.ch))throw Error()
   }catch{
     offline=true;fails++;
-    if(!okOnce&&fails>=2){demo=true;sim=simulation();accept(sim.handle('state'))}
+    if(!okOnce&&fails>=2&&!window.valoraBridge){demo=true;sim=simulation();accept(sim.handle('state'))}
     if(raw)refresh();connection();
     return null
   }finally{clearTimeout(timeout)}

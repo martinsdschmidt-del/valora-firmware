@@ -65,6 +65,15 @@ WLAN im Betrieb 45 s aus, wechselt sie zum anderen. Im Setup-Modus sucht sie jed
 Minute nach einem bekannten WLAN und startet neu, sobald eins da ist.
 Passwortfelder leer lassen = unverändert.
 
+### Home-Assistant-Karte ab 0.6.4
+
+`ha/valora-app-card.js` ist die komplette App als Lovelace-Karte (`type: custom:valora-app-card`).
+Sie spricht über MQTT mit dem Gerät (`valora/<id>/api/<pfad>`, Nutzlast `<id>\n<form-daten>`,
+Antwort auf `valora/<id>/resp`) und funktioniert dadurch auch unterwegs. WLAN, MQTT,
+Neustart und Update-Passwort gehen aus Sicherheitsgründen nur direkt am Gerät.
+Die Karte braucht einen HA-Benutzer mit Administratorrechten (MQTT-Abonnement).
+Nach jeder App-Änderung neu erzeugen: `python3 tools/make_ha_card.py`.
+
 ### Weitere Funktionen
 
 - **Raum** zeigt deinen Diffusor vor dem Motiv der gewählten Szene. Wische auf dem
