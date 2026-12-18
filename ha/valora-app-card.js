@@ -7,16 +7,26 @@
  */
 (() => {
 let appHtml = null;
+// Die App kommt aus deinem Repo (feste Release-Version) und wird im Browser zwischengespeichert.
+const APP_URLS = [
+  "https://cdn.jsdelivr.net/gh/martinsdschmidt-del/valora-firmware@v0.6.4/app/index.html",
+  "https://raw.githubusercontent.com/martinsdschmidt-del/valora-firmware/v0.6.4/app/index.html"
+];
 async function loadApp() {
   if (appHtml) return appHtml;
-  // Die App liegt in zwei eigenen Ressourcen (valora-app-part1/2.js), weil HA eingebettete Ressourcen auf ~128 KB begrenzt
-  for (let i = 0; i < 200 && !(window.__valoraAppParts && window.__valoraAppParts[1] && window.__valoraAppParts[2]); i++) await new Promise(r => setTimeout(r, 100));
-  const p = window.__valoraAppParts || {};
-  if (!p[1] || !p[2] || p.v !== "0.6.4") throw Error("parts");
-  const bin = Uint8Array.from(atob(p[1] + p[2]), c => c.charCodeAt(0));
-  const stream = new Blob([bin]).stream().pipeThrough(new DecompressionStream("gzip"));
-  appHtml = await new Response(stream).text();
-  return appHtml;
+  const key = "valora.appcache.0.6.4";
+  try { const c = localStorage.getItem(key); if (c && c.includes("valoraBridge")) return (appHtml = c); } catch (e) {}
+  for (const u of APP_URLS) {
+    try {
+      const r = await fetch(u, { cache: "force-cache" });
+      if (!r.ok) continue;
+      const t = await r.text();
+      if (!t.includes("valoraBridge")) continue;
+      try { for (const k of Object.keys(localStorage)) if (k.startsWith("valora.appcache.")) localStorage.removeItem(k); localStorage.setItem(key, t); } catch (e) {}
+      return (appHtml = t);
+    } catch (e) {}
+  }
+  throw Error("app");
 }
 window.__valoraBridges = window.__valoraBridges || {};
 
@@ -75,7 +85,7 @@ class ValoraAppCard extends HTMLElement {
     });
     setTimeout(() => { if (!answered) say("Valora antwortet nicht. Ist sie eingeschaltet und mit MQTT verbunden? (Firmware ab 0.6.4 nötig)"); }, 9000);
     let html;
-    try { html = await loadApp(); } catch (e) { return say("App-Teile fehlen oder passen nicht zur Karte (valora-app-part1/2). Bitte Ressourcen prüfen und die Seite neu laden."); }
+    try { html = await loadApp(); } catch (e) { return say("Die App konnte nicht geladen werden. Beim ersten Öffnen braucht dieses Gerät Internet (GitHub)."); }
     const inject = `<script>window.valoraBridge=(p,q)=>parent.__valoraBridges[${JSON.stringify(key)}](p,q);<\/script>`;
     frame.srcdoc = html.replace("<head>", "<head>" + inject);
     this._key = key;
