@@ -227,7 +227,9 @@ void saveUsageOnly() {
 }
 
 // ---------------------------------------------------------------- Aktoren
+bool slotOccupied(int i) { return ch[i].scent.length() > 0 && !chMissing[i]; }   // Platz belegt (NFC oder manuell)
 void pumpWrite(int i, bool on) {
+  if (!slotOccupied(i) && !(testSolo && testCh == i)) on = false;   // freier Platz: niemals ansteuern – nur im Testmodus
   if (aromaLock && !(testSolo && testCh == i)) on = false;   // Sperre: Mesh bleibt aus – außer im Testmodus
 #if ATOMIZER_MESH
   ledcWrite(PUMP_PINS[i], on ? 255 : 0);                    // Mesh-Platine: voll an oder aus (eigene Elektronik, kein PWM)
@@ -289,7 +291,7 @@ void computeCycle() {
   float budget = cycleSec * (maxDutyPct / 100.0f) * (intensity / 100.0f);
   float w[4], ws = 0;
   for (int i = 0; i < 4; i++) {
-    bool empty = levelPct(i) <= 0.5f || chMissing[i];
+    bool empty = levelPct(i) <= 0.5f || !slotOccupied(i);
     w[i] = (ch[i].mix > 0 && !empty) ? ch[i].mix / (max(ch[i].strength, 0.05f) * max(ch[i].flowMlH, 0.05f)) : 0;
     ws += w[i];
   }
@@ -308,6 +310,7 @@ void doseLoop() {
   // Testlauf / Kalibrierung hat Vorrang
   if (testCh >= 0) {
     if (aromaLock && !testSolo) { allPumpsOff(); testCh = -1; fanAuto(false); return; }
+    if (!testSolo && !slotOccupied(testCh)) { allPumpsOff(); testCh = -1; fanAuto(false); return; }
     if (curCh != testCh) { allPumpsOff(); pumpWrite(testCh, true); curCh = testCh; }
     if ((int32_t)(now - testEnd) >= 0) {
       ch[testCh].usedMl += (now - testStart) / 3600000.0f * ch[testCh].flowMlH;
@@ -333,6 +336,7 @@ void doseLoop() {
       phaseEnd = now + (uint32_t)(pulseDur[i] * 1000.0f); dState = D_PULSE; break;
     }
     case D_PULSE:
+      if (!slotOccupied(curCh)) phaseEnd = now;          // Flasche weg / Platz geleert: Stoß sofort beenden
       if ((int32_t)(now - phaseEnd) >= 0) {
         pumpWrite(curCh, false);
         ch[curCh].usedMl += (now - pulseStart) / 3600000.0f * ch[curCh].flowMlH;
@@ -715,7 +719,7 @@ String stateJson() {
   j += ",\"ch\":[";
   for (int i = 0; i < 4; i++) {
     if (i) j += ",";
-    j += "{\"name\":\"" + jsonEsc(ch[i].name) + "\",\"color\":\"" + hex6(ch[i].color) + "\",\"cap\":" + String(ch[i].capMl, 1) + ",\"flow\":" + String(ch[i].flowMlH, 2) + ",\"str\":" + String(ch[i].strength, 2) + ",\"used\":" + String(ch[i].usedMl, 2) + ",\"level\":" + String(levelPct(i), 1) + ",\"scent\":\"" + jsonEsc(ch[i].scent) + "\"}";
+    j += "{\"name\":\"" + jsonEsc(ch[i].name) + "\",\"color\":\"" + hex6(ch[i].color) + "\",\"cap\":" + String(ch[i].capMl, 1) + ",\"flow\":" + String(ch[i].flowMlH, 2) + ",\"str\":" + String(ch[i].strength, 2) + ",\"used\":" + String(ch[i].usedMl, 2) + ",\"level\":" + String(levelPct(i), 1) + ",\"scent\":\"" + jsonEsc(ch[i].scent) + "\",\"occ\":" + String(slotOccupied(i) ? "true" : "false") + "}";
   }
   j += "],\"active\":" + String(curCh) + ",\"test\":" + String(testCh) + ",\"testLeft\":" + String(testCh >= 0 ? (int)((testEnd - now) / 1000) : 0);
   j += ",\"uptime\":" + String(now / 1000) + ",\"detect\":\"" SCENT_DETECT "\"";
@@ -821,6 +825,7 @@ void setupHttp() {
     if (i < 0 || i > 3) { if (testCh >= 0) testEnd = millis(); return sendState(); }
     bool solo = server.arg("solo") == "1";
     if (aromaLock && !solo) return sendErr("Aromatisierung gesperrt");
+    if (!solo && !slotOccupied(i)) return sendErr("Platz ist frei – nur im Testmodus");
     testSolo = solo;
     if (testCh >= 0 && testCh != i) { ch[testCh].usedMl += (millis() - testStart) / 3600000.0f * ch[testCh].flowMlH; }
     stopDosing(); testCh = i; testStart = millis(); testEnd = millis() + (uint32_t)s * 1000UL; sendState();

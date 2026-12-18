@@ -172,6 +172,9 @@ dialog,#sheetHead,.stopbar{background-color:var(--panel)}dialog{box-shadow:0 12p
 .switch[aria-checked=true]:after{background:#211c17}
 .pairs{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.filters [data-off],.line[data-off]{opacity:.5}.filters svg{width:16px;height:16px;vertical-align:-3px;margin-right:4px}
+#gallery small.lack{color:#ffbf97}.range.free{opacity:.45}.range.free input{pointer-events:none}
+#tripMenu{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;justify-content:start;gap:8px}#tripMenu::-webkit-scrollbar{display:none}#tripMenu .border{white-space:nowrap;flex:none}
 #signal{top:calc(var(--top) + 60px);font-size:13px;border:1px solid #fff3}
 #sheetStatus{padding:10px 0;color:var(--warm)}
 @media(min-width:900px){
@@ -537,8 +540,11 @@ const KITS = [
   { n: "Wellness",     d: "Spa, Sauna und klarer Kopf",                      s: ["eucalyptus", "mint", "greentea", "lavender"] },
   { n: "Orient",       d: "Warme Nächte, Rosen und Räucherwerk",             s: ["amber", "sandalwood", "rose", "vanilla"] }
 ];
-function slotScents(chs) { return (chs || S.ch).map(c => c.scent || ""); }
+function slotScents(chs) { return (chs || S.ch).map((c, i) => occupied(i, chs || S.ch) ? c.scent : ""); }
 function installedSet(list) { return new Set((list || slotScents()).filter(Boolean)); }
+function occupied(i, chs) { const c = (chs || S.ch)[i]; return !!(c && c.scent && c.occ !== false); }   // frei = wird nie angesteuert (außer Testmodus)
+function onlyOccupied(m) { return m.map((v, i) => occupied(i) ? v : 0); }
+function spreadOcc(w, total = 100) { const idx = w.map((_, i) => i).filter(i => occupied(i)), m = [0, 0, 0, 0]; if (!idx.length) return m; const d = distribute(idx.map(i => w[i]), total); idx.forEach((i, j) => m[i] = d[j]); return m; }
 function sceneOk(sc, set) { return Object.keys(sc.mix).every(k => set.has(k)); }
 function missingFor(sc, set) { return Object.keys(sc.mix).filter(k => !set.has(k)); }
 function libMix(sc, slots) {                       // Duftanteile -> Kanal-Mischung
@@ -614,13 +620,13 @@ function simulation(fw="Demo", password=null){
     const c=st.ch[st.active];
     if(c)c.used+=Math.min(now-last,st.test>=0?600000:2500)*c.flow/3600000;
     last=now;
-    st.ch.forEach(c=>c.level=clip(100-100*c.used/c.cap,0,100));
+    st.ch.forEach(c=>{c.level=clip(100-100*c.used/c.cap,0,100);c.occ=!!c.scent});
     st.uptime=Math.floor((now-since)/1000);
     for(const k in ends) st[k]=Math.max(0,Math.ceil((ends[k]-now)/1000));
     if(!st.testLeft)st.test=-1;
     if(!st.boost)endBoost();
     if(ends.timer&&!st.timer)power(false);
-    const active=st.mix.map((v,i)=>v&&st.ch[i].scent&&st.ch[i].level>.5?i:-1).filter(i=>i>=0);
+    const active=st.mix.map((v,i)=>v&&st.ch[i].scent&&st.ch[i].occ!==false&&st.ch[i].level>.5?i:-1).filter(i=>i>=0);
     st.active=st.test>=0?st.test:st.power&&!st.alock&&st.intensity?active[Math.floor((now-since)% (st.cycle*1000)/2500)]??-1:-1;
     if(st.active>=0 && !(st.test>=0&&st.solo))over=now+st.fanover*1000;
     st.fanOut=st.fanTest?fanPct:st.fanen&&(st.test>=0?!st.solo:st.power&&!st.alock&&(now<over||st.active>=0))?st.fan:0;
@@ -698,6 +704,7 @@ function simulation(fw="Demo", password=null){
     }
     if(path==='test'){
       if(c&&st.alock&&p.solo!=1)return {error:'Aromatisierung gesperrt'};
+      if(c&&p.solo!=1&&!c.scent)return {error:'Platz ist frei – nur im Testmodus'};
       st.test=c?i:-1;st.solo=p.solo==1;ends.testLeft=c?now+clip(int(p.sec),1,600)*1000:0
     }
     if(path==='fantest'){fanPct=clip(int(p.pct??st.fan),20,100);ends.fanTest=now+clip(int(p.sec),0,600)*1000;if(!int(p.sec))over=0}
@@ -1475,7 +1482,7 @@ function mix(){
     <div id="ink" aria-hidden="true"><canvas></canvas><i></i>${S.ch.map(()=>'<span class="spot"></span>').join('')}</div>
     <div class="line">Automatisch auf 100 % ${toggle('','Automatisch auf 100 %','norm()')}</div></div>
     <div id="ratios">${S.ch.map((c,i)=>range(esc(c.name),'',0,100,' %',`changeMix(${i},+this.value)`,.1)).join('')}
-    <div class="actions"><button class="soft" onclick="blend([25,25,25,25])">Gleich verteilen</button><button class="primary" onclick="editScene()">Als Szene sichern</button></div></div></div>`
+    <div class="actions"><button class="soft" onclick="evenBlend()">Gleich verteilen</button><button class="primary" onclick="editScene()">Als Szene sichern</button></div></div></div>`
 }
 function distribute(m,total=100){
   const sum=m.reduce((a,b)=>a+b,0);let used=0;
@@ -1484,17 +1491,20 @@ function distribute(m,total=100){
     used+=x;return +x.toFixed(1)
   })
 }
-function norm(){auto=!auto;if(auto)blend(distribute(S.mix));else updateMixer()}
-function blend(m){set({mix:m.join(',')},220)}
+function norm(){auto=!auto;if(auto)blend(spreadOcc(S.mix));else updateMixer()}
+function blend(m){set({mix:onlyOccupied(m).join(',')},220)}
 function changeMix(i,v){
-  const a=S.mix.slice();a.splice(i,1);
-  const rest=auto?distribute(a,100-v):a;rest.splice(i,0,v);blend(rest)
+  if(!occupied(i))return toast('Platz '+(i+1)+' ist frei und wird nicht angesteuert.');
+  const idx=S.ch.map((_,k)=>k).filter(k=>k!==i&&occupied(k)),m=onlyOccupied(S.mix);m[i]=v;
+  if(auto){const d=distribute(idx.map(k=>m[k]),100-v);idx.forEach((k,j)=>m[k]=d[j])}
+  blend(m)
 }
+function evenBlend(){const n=S.ch.filter((_,i)=>occupied(i)).length;if(!n)return toast('Kein Platz belegt.');blend(spreadOcc([1,1,1,1]))}
 function mountMixer(){
   const ink=$('ink');let next;
   function drag(e){
     const r=ink.getBoundingClientRect(),x=clip(((e.clientX-r.left)/r.width-.18)/.64),y=clip(((e.clientY-r.top)/r.height-.18)/.64);
-    cancelAnimationFrame(next);next=requestAnimationFrame(()=>{if(page==='mix')blend(distribute([(1-x)*(1-y),x*(1-y),(1-x)*y,x*y]))})
+    cancelAnimationFrame(next);next=requestAnimationFrame(()=>{if(page==='mix'){const w=onlyOccupied([(1-x)*(1-y),x*(1-y),(1-x)*y,x*y]);if(w.some(v=>v>0))blend(spreadOcc(w))}})
   }
   ink.onpointerdown=e=>{ink.setPointerCapture(e.pointerId);drag(e)};
   ink.onpointermove=e=>{if(ink.hasPointerCapture(e.pointerId))drag(e)}
@@ -1528,11 +1538,13 @@ function updateMixer(){
   q('.switch').setAttribute('aria-checked',auto);
   all('#ratios input').forEach((el,i)=>{
     const c=S.ch[i],color='#'+hex(c.color);
-    el.style.setProperty('--t',color);showRange(el,m[i]);
+    const free=!occupied(i);
+    el.style.setProperty('--t',free?'#5a524a':color);showRange(el,free?0:m[i]);el.disabled=free;
+    el.closest('label').classList.toggle('free',free);
     const label=el.parentNode.querySelector('.spread span'),spot=all('#ink .spot')[i];
-    if(spot.key!==c.name+c.scent+color){
-      label.textContent=c.name;el.setAttribute('aria-label',c.name);spot.innerHTML=icon(c.scent);
-      spot.style.color=color;spot.key=c.name+c.scent+color
+    if(spot.key!==c.name+c.scent+color+free){
+      label.textContent=free?'Platz '+(i+1)+' · frei':c.name;el.setAttribute('aria-label',free?'Platz '+(i+1)+' frei':c.name);spot.innerHTML=icon(free?'plus':c.scent);
+      spot.style.color=free?'#8a8178':color;spot.style.opacity=free?.45:1;spot.key=c.name+c.scent+color+free
     }
   });
   const canvas=q('#ink canvas'),key=m.join()+S.ch.map(c=>c.color).join();
@@ -1601,14 +1613,17 @@ function updateLight(){
 }
 
 
-let trip=0,kit=-1,tripList=LIB;
+let trip=0,kit=-1,tripList=LIB,fAvail='ok',fScent='';
+function filtered(av=fAvail,sc=fScent,k=kit){const set=installedSet();return LIB.filter(s=>(av==='all'||(av==='ok')===sceneOk(s,set))&&(!sc||s.mix[sc])&&(k<0||Object.keys(s.mix).every(x=>KITS[k].s.includes(x))))}
+function filterLabel(){const n=filtered().length;return (fAvail==='ok'?'Verfügbar':fAvail==='miss'?'Fehlt etwas':'Alle')+(fScent?' · '+SCENTS[fScent].n:'')+(kit>=0?' · '+KITS[kit].n:'')+' ('+n+')'}
 function travel(){
   return `<div id="travel"><div id="poster" aria-hidden="true"></div><div id="haze"></div>
-    <div id="tripMenu" class="spread"><button class="border" onclick="catalog()">${icon('list')} Alle Szenen</button><button class="border" onclick="custom()">Eigene Szenen</button></div>
+    <div id="tripMenu" class="spread"><button class="border" id="filterBtn" onclick="catalog()">${icon('list')} <span></span></button><button class="border" onclick="singles()">Einzeldüfte</button><button class="border" onclick="custom()">Eigene Szenen</button></div>
     <div id="front"><div id="destination" aria-live="polite"></div><div id="reel"></div></div></div>`
 }
 function mountTravel(){
-  tripList=LIB;kit=-1;trip=Math.max(0,LIB.indexOf(libByName(scenes()[S.scene]?.name)));
+  kit=-1;fScent='';fAvail=LIB.some(s=>sceneOk(s,installedSet()))?'ok':'all';tripList=filtered();
+  trip=Math.max(0,tripList.indexOf(libByName(scenes()[S.scene]?.name)));
   swipes($('travel'),nextTrip,x=>{
     for(const [id,f] of [['poster',.09],['haze',.25],['destination',.45]]){
       const el=$(id);el.style.transition=x?'none':'transform var(--ease)';
@@ -1618,6 +1633,9 @@ function mountTravel(){
 }
 function nextTrip(n){trip=(trip+n+tripList.length)%tripList.length;updateTravel()}
 function updateTravel(){
+  if(!tripList.length){tripList=LIB;fAvail='all';fScent='';kit=-1}
+  trip=Math.min(trip,tripList.length-1);
+  const fb=q('#filterBtn span');if(fb)fb.textContent=filterLabel();
   const s=tripList[trip],el=$('destination'),missing=missingFor(s,installedSet());
   const key=[s.n,kit,tripList.length,missing.join(),S.scenes].join();
   if(el.key===key)return;el.key=key;
@@ -1645,18 +1663,37 @@ async function play(i){
   if(result?.scene===i&&result.power){peek="";if(page==="home"){dismiss();updateHome()}else go("home")}
 }
 function playTrip(){play(scenes().findIndex(s=>s.name===tripList[trip].n))}
-function catalog(k=kit){
-  const list=k===-2?LIB.filter(s=>sceneOk(s,installedSet())):k<0?LIB:LIB.filter(s=>sceneOk(s,new Set(KITS[k].s)));
-  sheet('Duftreisen',`<div class="filters">${['Frei','Alle',...KITS.map(t=>t.n)].map((t,i)=>`<button class="soft ${k===i-2?'selected':''}" onclick="catalog(${i-2})">${t}</button>`).join('')}</div>
+function catalog(k=kit,av=fAvail,sc=fScent){
+  const set=installedSet(),list=filtered(av,sc,k),count=a=>filtered(a,sc,k).length;
+  const chip=(label,on,fn,extra='')=>`<button class="soft ${on?'selected':''}" ${extra} onclick="${fn}">${label}</button>`;
+  sheet('Duftreisen',`<h2>Verfügbarkeit</h2><div class="filters">${[['ok','Verfügbar'],['miss','Fehlt etwas'],['all','Alle']].map(([a,t])=>chip(t+' · '+count(a),av===a,`catalog(${k},'${a}','${sc}')`)).join('')}</div>
+    <h2>Mit Duft</h2><div class="filters scentchips">${chip('Alle Düfte',!sc,`catalog(${k},'${av}','')`)}${Object.entries(SCENTS).map(([x,v])=>chip(`<span style="color:#${v.c}">${icon(x)}</span>${v.n}${set.has(x)?' ✓':''}`,sc===x,`catalog(${k},'${av}','${sc===x?'':x}')`,set.has(x)?'':'data-off')).join('')}</div>
+    <h2>Kollektion</h2><div class="filters">${chip('Alle',k<0,`catalog(-1,'${av}','${sc}')`)}${KITS.map((t,i)=>chip(t.n,k===i,`catalog(${i},'${av}','${sc}')`)).join('')}</div>
+    ${sc?`<button class="line" onclick="pure('${sc}')">${icon(sc)}<div class="grow">${SCENTS[sc].n} pur<small>${set.has(sc)?'Nur dieser Duft, ohne Mischung':'Steckt in keinem Platz'}</small></div>${icon('next')}</button>`:''}
     <button class="line" onclick="collections()">Kollektionen & Tauschideen ${icon('next')}</button>
     <div id="gallery">${list.map((s,i)=>{
-      const miss=missingFor(s,installedSet());
-      return `<button onclick="showTrip(${i},${k})">${tile(photoIndex(s))}<div><b>${s.n}</b><small>${miss.length?'Fehlt · '+miss.map(v=>SCENTS[v].n).join(', '):s.p}</small></div></button>`
-    }).join('')||'<p>Mit diesen Kartuschen ist keine Reise frei.</p>'}</div>`);
-  window.showTrip=(i,k)=>{tripList=list;trip=i;kit=k;dismiss();updateTravel()}
+      const miss=missingFor(s,set);
+      return `<button onclick="showTrip(${i})">${tile(photoIndex(s))}<div><b>${s.n}</b><small class="${miss.length?'lack':''}">${miss.length?'Fehlt · '+miss.map(v=>SCENTS[v].n).join(', '):'✓ '+s.p}</small></div></button>`
+    }).join('')||`<p>${av==='ok'?'Mit deinen Kartuschen passt hier keine Reise.':'Keine Reise passt zu diesem Filter.'}</p>`}</div>`);
+  window.showTrip=i=>{kit=k;fAvail=av;fScent=sc;tripList=list;trip=i;dismiss();updateTravel()}
+}
+function singles(){
+  const set=installedSet();
+  sheet('Einzeldüfte',`<p>Ein Duft pur, ohne Mischung. Freie Plätze werden nie angesteuert.</p>${S.ch.map((c,i)=>occupied(i)
+    ?`<button class="line" onclick="pure('${c.scent}')"><span style="color:#${hex(c.color)}">${icon(c.scent)}</span><div class="grow">${esc(c.name)}<small>Platz ${i+1} · ${c.level<=.5?'leer':Math.round(c.level)+' %'}</small></div>${icon('next')}</button>`
+    :`<div class="line" data-off>${icon('plus')}<div class="grow">Platz ${i+1}<small>frei – wird nicht angesteuert</small></div></div>`).join('')}
+    <h2>Nicht eingesetzt</h2><div class="filters">${Object.entries(SCENTS).filter(([x])=>!set.has(x)).map(([x,v])=>`<button class="soft" data-off onclick="catalog(-1,'all','${x}')"><span style="color:#${v.c}">${icon(x)}</span>${v.n}</button>`).join('')}</div>`)
+}
+async function pure(k){
+  const i=S.ch.findIndex((c,j)=>occupied(j)&&c.scent===k);
+  if(i<0)return toast(SCENTS[k].n+' steckt in keinem Platz.');
+  if(S.ch[i].level<=.5)return toast(SCENTS[k].n+' ist leer.');
+  const m=[0,0,0,0];m[i]=100;
+  const r=await set({mix:m.join(','),power:1});
+  if(r?.power){toast(SCENTS[k].n+' pur');dismiss();go('home')}
 }
 function collections(){
-  sheet('Kollektionen',KITS.map((t,i)=>`<button class="line" onclick="catalog(${i})"><div>${t.n}<small>${t.d}</small><small>${t.s.map(k=>SCENTS[k].n).join(' · ')}</small></div>${icon('next')}</button>`).join('')+
+  sheet('Kollektionen',KITS.map((t,i)=>`<button class="line" onclick="catalog(${i},'all','')"><div>${t.n}<small>${t.d}</small><small>${t.s.map(k=>SCENTS[k].n).join(' · ')}</small></div>${icon('next')}</button>`).join('')+
     '<br><h2>Tauschideen</h2>'+suggestions().map(v=>`<button class="line" onclick="slot(${v.slot})"><div>Platz ${v.slot+1} mit ${SCENTS[v.k].n}<small>Neu · ${v.gained.map(s=>s.n).join(', ')}</small><small>${v.total} frei · ${v.lost.length} entfallen</small></div>${icon('next')}</button>`).join(''))
 }
 function custom(){
@@ -1923,7 +1960,7 @@ function scents(i,learn){
   all('[data-scent]').forEach(el=>el.onclick=async()=>{
     if(learn&&uid!==S.nfc[i]?.uid)return toast('Aufkleber gewechselt. Bitte erneut öffnen.');
     const scent=el.dataset.scent,s=SCENTS[scent];
-    if(!scent&&!confirm('Platz leeren? Ein manuell geleerter Platz bleibt elektrisch aktiv. Sperre den Duft vor dem Herausnehmen. '+warning))return;
+    if(!scent&&!confirm('Platz leeren? Valora steuert einen freien Platz danach nicht mehr an – nur noch im Testmodus.'))return;
     const p={ch:i,scent,name:s?.n||'leer',color:s?.c||S.ch[i].color};
     const r=await api(learn?'nfc/learn':'channel',p);
     if(r?.ch[i].scent===scent)slot(i)
@@ -1938,6 +1975,7 @@ async function unlearn(i){
 function refill(i){if(confirm('Ist die Kartusche wieder voll?'))save('refill',{ch:i},r=>r.ch[i].used===0)}
 function test(ch,sec,solo=0){
   if(!solo&&S.alock)return toast('Aromatisierung gesperrt.');
+  if(!solo&&!occupied(ch))return toast('Platz '+(ch+1)+' ist frei. Testen geht nur im Testmodus.');
   if(sec>1&&!confirm('Platz '+(ch+1)+' für '+sec+' Sekunden testen?'+(solo?' Ohne Lüfter, auch bei gesperrtem Duft.':'')+'\n\n'+warning))return;
   return api('test',{ch,sec,solo})
 }

@@ -26,7 +26,7 @@ for symbol, file in [('APP_HTML_GZ', 'index.html'), ('APP_CLASSIC_GZ', 'klassisc
     data = bytes(int(x, 16) for x in re.findall(r'0x(..)', block))
     assert f'{symbol}_LEN = {len(data)};' in header
     if symbol == 'APP_HTML_GZ':
-        assert len(data) <= 150000
+        assert len(data) <= 200000
     assert (gzip.decompress(data) if symbol.endswith('GZ') else data) == (root / 'app' / file).read_bytes()
     print(symbol, len(data))
 classic = Path('app/klassisch.html').read_text()

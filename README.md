@@ -48,6 +48,15 @@ Kanälen bleiben erhalten. Die Firmware berücksichtigt Füllstand, Durchsatz un
 Duftstärke und sammelt sehr kleine Anteile bis zum Mindeststoß von 1 Sekunde an.
 **Dosierung & Lüfter** zeigt den rechnerischen Richtwert für deine Einstellungen.
 
+### Freie Plätze und Szenen-Filter ab 0.6.2
+
+Ein Platz ohne Duft – per NFC als leer oder unbekannt erkannt oder manuell geleert –
+wird von der Firmware nie angesteuert: keine Dosierung, kein Kartuschen-Test. Nur ein
+ausdrücklicher Solo-Test im **Testmodus** darf ihn schalten. Im Mixer ist der Platz
+gesperrt. Unter **Szenen** zeigt der Filter standardmäßig die verfügbaren Reisen;
+umschaltbar auf „Fehlt etwas“ oder „Alle“, dazu Filter nach einzelnem Duft und
+Kollektion. **Einzeldüfte** startet einen eingesetzten Duft pur.
+
 ### Weitere Funktionen
 
 - **Raum** zeigt deinen Diffusor vor dem Motiv der gewählten Szene. Wische auf dem
