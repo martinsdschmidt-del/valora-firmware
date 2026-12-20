@@ -1035,8 +1035,8 @@ function suggestions() {                           // Welcher Duft-Tausch bringt
 }
 
 const SWATCH = ["FFB070", "FFE2A8", "FF8A3D", "FF7A9A", "B49CFF", "4FA3D9", "9FE0D8", "7FB069", "FFF4E6"];
-const FX = ["Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze", "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben"];
-const FX_ORDER = [0, 1, 3, 4, 6, 8, 9, 10, 7, 11, 5, 12, 13, 14, 15, 2];
+const FX = ["Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze", "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben", "Duftplätze"];
+const FX_ORDER = [0, 1, 16, 3, 4, 6, 8, 9, 10, 7, 11, 5, 12, 13, 14, 15, 2];
 function dimHex(h, f) { const c = hexToRgb(h); return "#" + c.map(v => Math.round(v * f).toString(16).padStart(2, "0")).join(""); }
 function toggleLed() { const on = !(S.led && S.led.on); api("/api/set", { led: on ? 1 : 0 }); if (on && !S.power) toast("Licht geht an, sobald Valora eingeschaltet ist"); }
 function openLightMore() {
@@ -1052,6 +1052,10 @@ function openLightMore() {
     <div class="small muted" style="margin:16px 0 6px">Startpunkt am Ring</div>
     <div class="sl"><input type="range" min="0" max="${n - 1}" value="${Math.min(L.start || 0, n - 1)}" oninput="slv(this,'')" onchange="api('/api/set',{ledstart:this.value})"><span class="n">LED</span><span class="v">${L.start || 0}</span></div>
     <div class="field" style="margin-top:10px"><label>Sanfte Übergänge</label><button class="tog${L.fade !== false ? " on" : ""}" onclick="tog(this,'ledfade')"></button></div>
+    <div class="small muted" style="margin:16px 0 6px">Duftplätze <span style="color:var(--tx3)">· welche LED sitzt über welcher Flasche</span></div>
+    <div class="small" style="color:var(--tx3);margin-bottom:8px">Beim Schieben leuchtet der Platz kurz auf – so findest du die richtige LED, ohne zu zählen.</div>
+    ${[0, 1, 2, 3].map(i => `<div class="sl"><input type="range" min="0" max="${n - 1}" value="${(L.pos || [18, 24, 30, 36])[i]}" oninput="slv(this,'')" onchange="api('/api/set',{ledpos${i + 1}:this.value,ledfx:16,led:1})"><span class="n">${(S.ch && S.ch[i] && S.ch[i].name) || "Platz " + (i + 1)}</span><span class="v">${(L.pos || [18, 24, 30, 36])[i]}</span></div>`).join("")}
+    <div class="sl"><input type="range" min="1" max="6" value="${L.posw || 2}" oninput="slv(this,' LED')" onchange="api('/api/set',{ledposw:this.value,ledfx:16,led:1})"><span class="n">Breite</span><span class="v">${L.posw || 2} LED</span></div>
     <div class="small muted" style="margin:16px 0 6px">Helligkeit Schriftzug</div>
     <div class="sl"><input type="range" min="1" max="100" value="${(S.logo || {}).bri || 50}" oninput="slv(this,' %')" onchange="api('/api/set',{logobri:this.value})"><span class="n">Schriftzug</span><span class="v">${(S.logo || {}).bri || 50} %</span></div>
     <button class="btn pri" style="margin-top:18px" onclick="closeSheet()">Fertig</button>`);
@@ -1507,7 +1511,7 @@ const Demo = (() => {
         else if (k === "scene") { const s = parseScenes(st.scenes)[+v]; if (s) { st.mix = s.mix; st.intensity = s.intensity; st.led.color = s.color; st.led.auto = false; st.scene = +v; } }
         else if (k === "timer") { timerEnd = +v > 0 ? Date.now() + v * 60000 : 0; if (+v > 0) st.power = true; }
         else if (k === "boost") { if (+v > 0) { boostSaved = st.intensity; st.intensity = 100; boostEnd = Date.now() + v * 60000; st.power = true; } else { boostEnd = 0; if (boostSaved >= 0) st.intensity = boostSaved; } }
-        else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
+        else if (k === "led") st.led.on = v === "1"; else if (k === "ledauto") st.led.auto = v === "1"; else if (k === "ledbri") st.led.bri = +v; else if (k === "ledfx") st.led.fx = +v; else if (k === "ledspd") st.led.spd = +v; else if (k === "ledc2") st.led.c2 = v.toUpperCase(); else if (k === "leddir") st.led.dir = +v; else if (k === "ledstart") st.led.start = +v; else if (/^ledpos[1-4]$/.test(k)) { st.led.pos = (st.led.pos || [18, 24, 30, 36]).slice(); st.led.pos[+k[6] - 1] = +v; } else if (k === "ledposw") st.led.posw = +v; else if (k === "ledfade") st.led.fade = v === "1"; else if (k === "logo") st.logo.on = v === "1"; else if (k === "logobri") { st.logo.bri = +v; st.logo.on = true; } else if (k === "ledcolor") { st.led.color = v.toUpperCase(); st.led.auto = false; }
         else if (k === "fanen") st.fanen = v === "1"; else if (k === "alock") { st.alock = v === "1"; if (st.alock && !st.solo) { st.test = -1; testEnd = 0; } } else if (k === "quiet") st.quiet = v === "1"; else if (k === "statusled") st.statusled = v === "1"; else if (["cycle", "maxduty", "fan", "touchth", "ledn", "fanhz", "fanover"].includes(k)) st[k] = +v; else if (k === "name" || k === "room") st[k] = v;
       }
     } else if (path === "/api/scenes") st.scenes = p.data;

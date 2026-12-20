@@ -55,6 +55,9 @@ uint32_t ledColor2 = 0x4FA3D9;   // Zweitfarbe (Umlauf-Hintergrund, Scanner, Zwe
 bool     ledDir = false;         // true = gegen den Uhrzeigersinn
 int      ledStart = 0;           // Startpunkt (LED-Nummer, an der Effekte beginnen)
 bool     ledFade = true;         // sanfte Übergänge
+int      ledPos[4] = {18, 24, 30, 36};   // LED-Nummer über Flasche 1..4 (Effekt "Duftplätze")
+int      ledPosW = 2;            // wie viele LEDs je Platz
+uint32_t posPreview = 0;         // bis wann die Plätze zur Kontrolle hell leuchten
 int      ledN = LED_COUNT;     // tatsächliche Zahl der Halo-LEDs (in der App einstellbar)
 uint32_t ledColor = 0xFFB070;
 bool     ledAuto = true;       // Farbe folgt Duftmischung
@@ -169,8 +172,9 @@ void loadPrefs() {
   logoBri = prefs.getInt("gb", 50);
   touchTh = prefs.getInt("tt", 6);
   ledN = constrain(prefs.getInt("ln", LED_COUNT), 1, 150);
-  ledFx = constrain(prefs.getInt("lx", 0), 0, 15);
-  ledColor2 = prefs.getUInt("l2", 0x4FA3D9); ledDir = prefs.getBool("ld", false); ledStart = prefs.getInt("lp", 0); ledFade = prefs.getBool("lf", true); ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
+  ledFx = constrain(prefs.getInt("lx", 0), 0, 16);
+  ledColor2 = prefs.getUInt("l2", 0x4FA3D9); ledDir = prefs.getBool("ld", false); ledStart = prefs.getInt("lp", 0); ledFade = prefs.getBool("lf", true); ledPosW = constrain(prefs.getInt("qw", 2), 1, 8);
+  for (int i = 0; i < 4; i++) { char kk[4] = {'q', (char)('1' + i), 0, 0}; ledPos[i] = constrain(prefs.getInt(kk, 18 + 6 * i), 0, 149); } ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
   devName = prefs.getString("dn", "Valora");
   room = prefs.getString("rm", "Wohnzimmer");
   hostName = prefs.getString("hn", DEFAULT_HOST);
@@ -217,7 +221,8 @@ void savePrefs() {
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
-  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putBool("fe", fanEn); prefs.putString("op", otaPw); prefs.putString("uc", upChan); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade);
+  prefs.putUInt("lc", ledColor); prefs.putBool("la", ledAuto); prefs.putBool("go", logoOn); prefs.putInt("gb", logoBri); prefs.putInt("tt", touchTh); prefs.putInt("ln", ledN); prefs.putBool("sl", statusLed); prefs.putBool("al", aromaLock); prefs.putInt("fh", fanHz); prefs.putInt("fo", fanOverSec); prefs.putBool("fe", fanEn); prefs.putString("op", otaPw); prefs.putString("uc", upChan); prefs.putInt("lx", ledFx); prefs.putInt("ls", ledSpd); prefs.putUInt("l2", ledColor2); prefs.putBool("ld", ledDir); prefs.putInt("lp", ledStart); prefs.putBool("lf", ledFade); prefs.putInt("qw", ledPosW);
+  for (int i = 0; i < 4; i++) { char kk[4] = {'q', (char)('1' + i), 0, 0}; prefs.putInt(kk, ledPos[i]); }
   prefs.putString("dn", devName); prefs.putString("rm", room); prefs.putString("hn", hostName);
   prefs.putInt("as", activeScene); prefs.putString("sc", scenesStr); prefs.putString("sd", schedStr);
   prefs.end();
@@ -371,8 +376,9 @@ uint32_t mixColor() {
 // Jede Animation rechnet ein Bild in frame[] (Reihenfolge ab Startpunkt, in Laufrichtung),
 // ledUpdate() blendet sanft dorthin über und zeigt es an (ca. 50 Bilder/s).
 const char *FX_NAMES[] = {"Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze",
-                          "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben"};
-const int FX_COUNT = 16;
+                          "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben",
+                          "Duftplätze"};
+const int FX_COUNT = 17;
 static float fxBuf[150];
 static uint32_t fxCol[150], frame[150], shown[150];
 String fxList() { String o = "["; for (int i = 0; i < FX_COUNT; i++) { if (i) o += ","; o += "\"" + String(FX_NAMES[i]) + "\""; } return o + "]"; }
@@ -442,6 +448,23 @@ void fxRender(uint32_t c, uint32_t c2, uint32_t now, int n) {
         fxBuf[i] *= 0.93f; if (random(1000) < 6 + ledSpd / 6) { fxBuf[i] = 1.0f; fxCol[i] = hsvCol(random(1000) / 1000.0f, 1.0f, 1.0f); }
         frame[i] = scaleCol(fxCol[i], fxBuf[i]); } break;
     case 15: for (int i = 0; i < n; i++) frame[i] = lerpCol(c, c2, 0.5f + 0.5f * sinf((float)i / n * TAU + t * 1.2f)); break;
+    case 16: {                                                                // Duftplätze: leuchtet über der Flasche, die gerade nebelt
+      bool prev = now < posPreview;
+      int act = testCh >= 0 ? testCh : curCh;
+      float pulse = 0.70f + 0.30f * sinf(t * 3.0f);
+      for (int i = 0; i < n; i++) frame[i] = scaleCol(c2, 0.05f);
+      for (int s = 0; s < 4; s++) {
+        uint32_t col = ch[s].color ? ch[s].color : c;
+        float f = (act == s) ? pulse : prev ? 0.85f : (ch[s].mix > 0.01f ? 0.16f : 0.05f);
+        for (int k = -1; k <= ledPosW; k++) {                                 // je eine LED Überblendung links und rechts
+          int idx = ledPos[s] + k;
+          if (idx < 0 || idx >= n) continue;
+          uint32_t nc = scaleCol(col, f * ((k < 0 || k >= ledPosW) ? 0.28f : 1.0f));
+          uint32_t o = frame[idx];
+          if (((nc >> 16) & 255) + ((nc >> 8) & 255) + (nc & 255) > ((o >> 16) & 255) + ((o >> 8) & 255) + (o & 255)) frame[idx] = nc;
+        }
+      }
+    } break;
     default: for (int i = 0; i < n; i++) frame[i] = c; break;
   }
 }
@@ -596,11 +619,13 @@ bool applySetting(const String &k, const String &v) {
   if (k == "boost") { int m = v.toInt(); if (m > 0) { if (boostSaved < 0) boostSaved = intensity; intensity = 100; boostUntil = millis() + (uint32_t)m * 60000UL; setPower(true); } else if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } markDirty(); return true; }
   if (k == "name") { devName = clean(v); markDirty(); mqttDiscoveryDirty = true; return true; }
   if (k == "room") { room = clean(v); markDirty(); return true; }
-  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, 15); markDirty(); return true; }
+  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, FX_COUNT - 1); if (ledFx == 16) posPreview = millis() + 4000; markDirty(); return true; }
   if (k == "ledfxname") { for (int i = 0; i < FX_COUNT; i++) if (v == FX_NAMES[i]) { ledFx = i; ledOn = true; markDirty(); return true; } return false; }
   if (k == "ledc2") { ledColor2 = parseHex(v); markDirty(); return true; }
   if (k == "leddir") { ledDir = v == "1"; markDirty(); return true; }
   if (k == "ledstart") { ledStart = constrain(v.toInt(), 0, 149); markDirty(); return true; }
+  if (k.startsWith("ledpos") && k.length() == 7 && k[6] >= '1' && k[6] <= '4') { ledPos[k[6] - '1'] = constrain(v.toInt(), 0, 149); posPreview = millis() + 4000; markDirty(); return true; }
+  if (k == "ledposw") { ledPosW = constrain(v.toInt(), 1, 8); posPreview = millis() + 4000; markDirty(); return true; }
   if (k == "ledfade") { ledFade = v == "1"; markDirty(); return true; }
   if (k == "ledspd") { ledSpd = constrain(v.toInt(), 1, 100); markDirty(); return true; }
   if (k == "ledn") { int n = constrain(v.toInt(), 1, 150); if (n != ledN) { strip.updateLength(150); strip.clear(); strip.show(); strip.updateLength(n); ledN = n; } markDirty(); return true; }
@@ -701,7 +726,8 @@ String stateJson() {
   j += ",\"mix\":["; for (int i = 0; i < 4; i++) { if (i) j += ","; j += String(ch[i].mix, 1); } j += "]";
   j += ",\"scene\":" + String(activeScene) + ",\"cycle\":" + String(cycleSec) + ",\"maxduty\":" + String(maxDutyPct);
   j += ",\"quiet\":" + String(quiet ? "true" : "false") + ",\"fan\":" + String(fanSpeed);
-  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + ",\"c2\":\"" + hex6(ledColor2) + "\",\"dir\":" + String(ledDir ? 1 : 0) + ",\"start\":" + String(ledStart) + ",\"fade\":" + String(ledFade ? "true" : "false") + "}";
+  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + ",\"c2\":\"" + hex6(ledColor2) + "\",\"dir\":" + String(ledDir ? 1 : 0) + ",\"start\":" + String(ledStart) + ",\"fade\":" + String(ledFade ? "true" : "false") + ",\"posw\":" + String(ledPosW)
+       + ",\"pos\":[" + String(ledPos[0]) + "," + String(ledPos[1]) + "," + String(ledPos[2]) + "," + String(ledPos[3]) + "]}";
   j += ",\"logo\":{\"on\":" + String(logoOn ? "true" : "false") + ",\"bri\":" + String(logoBri) + "}";
   j += ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - now) / 1000) : 0);
   j += ",\"boost\":" + String(boostUntil && boostSaved >= 0 ? (int)((boostUntil - now) / 1000) : 0);
