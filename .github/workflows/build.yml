@@ -58,6 +58,11 @@ jobs:
           gh release delete "$CH-latest" --cleanup-tag --yes || true
           sleep 3
           gh release create "$CH-latest" firmware.bin version.json --title "Valora $CH (aktuell)" --notes "$NOTES" --latest=false
+          # Steht [latest] in der Commit-Zeile, wird diese Version auch der GitHub-"latest"-Zeiger.
+          # Nötig für Geräte mit Firmware vor 0.7.0: die kennen die Kanäle noch nicht und fragen nur "latest" ab.
+          case "$NOTES" in
+            *"[latest]"*) gh release edit "$CH-v$VER" --latest ;;
+          esac
         env:
           GH_TOKEN: ${{ github.token }}
 

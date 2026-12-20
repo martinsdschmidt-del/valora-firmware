@@ -5,7 +5,7 @@
 // ============================================================
 #pragma once
 
-#define FW_VERSION      "0.7.1"
+#define FW_VERSION      "0.7.2"
 #define DEFAULT_HOST    "valora"          // -> http://valora.local
 #define UPDATE_REPO_URL "https://github.com/martinsdschmidt-del/valora-firmware"   // Cloud-Updates je Kanal: /releases/download/<kanal>-latest/
 #define FW_CHANNEL      "claude"    // Firmware-Linie: claude | codex
