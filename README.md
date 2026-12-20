@@ -12,6 +12,39 @@ Bei jedem Push mit neuer `FW_VERSION` in `firmware/valora/config.h` baut GitHub 
 und veröffentlicht `firmware.bin` + `version.json` als Release. Die Valora prüft alle 6 Stunden
 (oder per „Nach Updates suchen“ in der App) und installiert erst nach Bestätigung in der App.
 
+### Von Claude zurück zur Codex-App 0.7.3
+
+Wähle in der Claude-App unter **Gerät → Firmware & Updates → Variante** den Eintrag
+**Codex**. Tippe auf **Nach Updates suchen**, prüfe die Versionsnummer 0.7.3 und
+bestätige **Jetzt installieren**. Lade nach dem Neustart http://valora.local neu.
+Der Download unter `codex-latest` ist ein einmaliger Einstieg für die Claude-Firmware
+0.7.x. Er enthält dieselben Dateien wie `v0.7.3` und bleibt auf diesem Stand.
+Die Codex-App prüft anschließend wieder den regulären GitHub-Download `releases/latest`.
+
+### WLAN und Duftplätze
+
+Der Schriftzug blinkt während der WLAN-Suche blau und leuchtet ohne Verbindung rot.
+Sobald Valora verbunden ist, leuchtet er einmal fünf Sekunden grün. Diese Hinweise
+erscheinen auch bei ausgeschaltetem Gerät oder Schriftzug, solange Valora Strom hat.
+Anschließend gilt wieder die eingestellte Logo-Helligkeit oder das Logo bleibt aus.
+
+Mit **Lichtstil → Duftplätze** leuchten bei jedem Nebelstoß die zugeordneten Halo-LEDs
+in der Farbe der aktiven Kartusche. In den Pausen bleibt der Halo dunkel. Zum
+Ausrichten wähle **Nur Licht** und dann **Lichtstil → Duftplätze → LEDs zuordnen**.
+Tippe auf einen Platz und wähle eine oder mehrere Nummern aus. **Prüfen** lässt die
+Auswahl zwei Sekunden aufleuchten, ohne den Vernebler zu starten. Erst **Speichern**
+übernimmt die Gruppe auf dem Gerät. Die Zählung beginnt bei 0 und hängt vom
+Startpunkt und der Laufrichtung ab.
+
+Die Voreinstellung für Platz 1 ist **17 und 18**, für die weiteren Plätze jeweils
+24, 30 und 36. Eigene Einzelpositionen der Claude-Version bleiben beim Wechsel
+erhalten. Bei Position 18 für Platz 1 kommt die 17 hinzu. Die Zuordnung lässt sich
+für jeden Platz frei ändern, auch auf nicht benachbarte LEDs.
+
+Die API verwendet `ledfx=16` und `ledgroup1` bis `ledgroup4` mit einer Liste von
+Nummern, etwa `ledgroup1=17,18`. Der Status enthält `led.groups`. Eine Vorschau
+mit `ledcheck=0:17,18` für den ersten Platz ändert die Zuordnung nicht.
+
 ## Die neue App ab Version 0.6.0
 
 Öffne nach dem Update http://valora.local im selben WLAN. Auf dem iPhone kannst du die App
@@ -93,7 +126,7 @@ Nach jeder App-Änderung neu erzeugen: `python3 tools/make_ha_card.py`.
   einschließlich eigener Rezepte.
 - **Mixer** zeigt die vier Duftfarben in einer Kugel. Ziehe die Perle zu einem
   Duft oder stelle die Anteile einzeln ein. Unter **Lichtstil** siehst du die Vorschau
-  aller 16 Effekte. Wische auf dem Smartphone durch die Effektleiste.
+  aller 17 Effekte. Wische auf dem Smartphone durch die Effektleiste.
 - **Zeitplan** zeigt die Zeitblöcke des ausgewählten Wochentags im Tagesbogen.
   Ziehen am Bogen verschiebt einen Zeitblock. Die Firmware prüft Anfang und Ende
   nur an markierten Wochentagen. Für einen Zeitraum über Mitternacht muss auch
@@ -124,6 +157,8 @@ Nach jeder Änderung den Header einschließlich Icon neu erzeugen.
 python3 -m pip install numpy pillow playwright
 python3 -m playwright install chromium
 python3 tools/make_header.py
+python3 tools/make_ha_card.py
+g++ -std=c++17 tools/check_lights.cpp -o /tmp/check_lights && /tmp/check_lights
 python3 tools/check_app.py --shots ../screenshots
 python3 tools/mock_server.py
 ```

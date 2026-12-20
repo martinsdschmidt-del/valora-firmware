@@ -52,6 +52,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
 
+      # Die Claude-Firmware 0.7.x sucht beim Wechsel exakt diesen Download.
+      # Einmaliger Einstieg, keine vorhandenen Tags/Assets bearbeiten.
+      - name: Rückkehr aus dem Claude-Kanal ermöglichen
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.ver.outputs.version == '0.7.3' && steps.ver.outputs.exists == '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          EXISTING=$(git ls-remote --tags origin refs/tags/codex-latest)
+          test -z "$EXISTING"
+          gh release create codex-latest firmware.bin version.json \
+            --target "$GITHUB_SHA" --latest=false \
+            --title "Valora Codex · Rückkehr zu 0.7.3" \
+            --notes "Einstieg für Geräte mit der Claude-Firmware 0.7.x. Nach dem Wechsel nutzt Valora wieder die regulären Releases von main."
+
       - name: Build als Artefakt aufheben
         uses: actions/upload-artifact@v4
         with:

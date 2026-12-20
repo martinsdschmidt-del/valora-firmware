@@ -26,7 +26,7 @@ for symbol, file in [('APP_HTML_GZ', 'index.html'), ('APP_CLASSIC_GZ', 'klassisc
     data = bytes(int(x, 16) for x in re.findall(r'0x(..)', block))
     assert f'{symbol}_LEN = {len(data)};' in header
     if symbol == 'APP_HTML_GZ':
-        assert len(data) <= 200000
+        assert len(data) <= 150000
     assert (gzip.decompress(data) if symbol.endswith('GZ') else data) == (root / 'app' / file).read_bytes()
     print(symbol, len(data))
 classic = Path('app/klassisch.html').read_text()
@@ -335,6 +335,53 @@ def run(pw):
     for i in range(16):
         post(f'!#effects button:nth-child({i+1})',ledfx=i,led=1)
         assert ev('S.led.fx')==i
+    # Der 17. Effekt beleuchtet immer nur die aktive Flasche.
+    post('!#effects button:last-child',ledfx=16,led=1)
+    assert ev('S.led.fx===16 && FX[16]==="Duftplätze"')
+    post('lockAroma()',alock=1)
+    assert ev('fxRender(0).flat().every(v=>v===0)')
+    click('#slotLights button')
+    assert ev('assigned(0)')==[17,18]
+    click('#ledMap .row:first-child .line')
+    states('led-groups')
+    click('#ledGrid button:nth-child(18)')
+    assert post('!#tryGroup')=={'ledcheck':'0:18'}
+    assert ev('fxRender(0).filter(c=>c.some(Boolean)).length===1 && raw.led.groups[0].length===2')
+    click('#ledGrid button:nth-child(19)')
+    assert ev('$("tryGroup").disabled && $("saveGroup").disabled')
+    click('#ledFoot .spread button')
+    assert ev('assigned(0)')==[17,18]
+    for i in range(4):
+        k='ledgroup'+str(i+1)
+        row=f'#ledMap .row:nth-child({i+1}) '
+        click(row+'.line')
+        if i:
+            click(f'#ledGrid button:nth-child({i+1})')
+        value=['17,18','1,24','2,30','3,36'][i]
+        assert post('!#saveGroup')=={k:value}
+        assert ev('raw.led.groups')[i]==list(map(int,value.split(',')))
+        assert post('!'+row+'.soft')=={'ledcheck':str(i)+':'+value}
+        assert ev('S.alock&&S.active===-1&&S.test===-1&&probeSlot')==i
+        assert ev('fxRender(0).filter(c=>c.some(Boolean)).length===2')
+    states('positions')
+    ev('dismiss()')
+    wait('probeSlot===-1')
+    assert ev('fxRender(0).flat().every(v=>v===0)')
+    assert ev("""()=>{
+        const old=clone(S);
+        try{
+          for(const dir of [0,1])for(let i=0;i<4;i++){
+            S.active=i;S.alock=false;S.led.start=3;S.led.dir=dir;
+            const frame=fxRender(0),indices=assigned(i).map(p=>((dir?47-p:p)+3)%48);
+            if(frame.filter(c=>c.some(Boolean)).length!==2||indices.some(j=>frame[j].join()!==hexToRgb(S.ch[i].color).join()))return false
+          }
+          S.power=false;return fxRender(0).flat().every(v=>v===0)
+        }finally{S=old}
+    }""")
+    states('slot-effect')
+    post('lockAroma()',alock=0)
+    post('!#effects button:nth-child(16)',ledfx=15,led=1)
+    print('Duftplätze, Zuordnung, Richtung, Lichttest ohne Nebel OK',flush=True)
     post('!#modes button:nth-child(2)',ledauto=1)
     post('!#modes button:first-child',ledcolor='FFE2A8')
     for selector,color,k in [('#color','#00abef','ledcolor'),('#second','#fa8321','ledc2')]:

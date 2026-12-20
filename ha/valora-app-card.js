@@ -1,4 +1,4 @@
-/* Valora App-Karte 0.6.4 – type: custom:valora-app-card
+/* Valora App-Karte 0.7.3 – type: custom:valora-app-card
  * Die Valora-App (identisch mit http://valora.local) direkt in Home Assistant.
  * Spricht über MQTT mit dem Gerät, funktioniert daher auch unterwegs.
  * Erzeugt mit tools/make_ha_card.py aus dem Repo valora-firmware – nicht von Hand ändern.
@@ -9,12 +9,12 @@
 let appHtml = null;
 // Die App kommt aus deinem Repo (feste Release-Version) und wird im Browser zwischengespeichert.
 const APP_URLS = [
-  "https://cdn.jsdelivr.net/gh/martinsdschmidt-del/valora-firmware@v0.6.4/app/index.html",
-  "https://raw.githubusercontent.com/martinsdschmidt-del/valora-firmware/v0.6.4/app/index.html"
+  "https://cdn.jsdelivr.net/gh/martinsdschmidt-del/valora-firmware@v0.7.3/app/index.html",
+  "https://raw.githubusercontent.com/martinsdschmidt-del/valora-firmware/v0.7.3/app/index.html"
 ];
 async function loadApp() {
   if (appHtml) return appHtml;
-  const key = "valora.appcache.0.6.4";
+  const key = "valora.appcache.0.7.3";
   try { const c = localStorage.getItem(key); if (c && c.includes("valoraBridge")) return (appHtml = c); } catch (e) {}
   for (const u of APP_URLS) {
     try {

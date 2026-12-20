@@ -23,6 +23,8 @@
 #include <HTTPUpdate.h>
 #include <WiFiClientSecure.h>
 #include "config.h"
+#include <atomic>
+#include "light_signals.h"
 #include <SPI.h>
 #include <MFRC522.h>   // NFC-Leser RC522
 #include "app_html.h"
@@ -53,6 +55,11 @@ int      ledFx = 0;            // 0 statisch, 1 atmen, 2 farbwechsel, 3 regenbog
 int      ledSpd = 50;          // Tempo 1..100
 uint32_t ledColor2 = 0x4FA3D9;   // Zweitfarbe (Umlauf-Hintergrund, Scanner, Zwei Farben)
 bool     ledDir = false;         // true = gegen den Uhrzeigersinn
+constexpr int FX_SLOTS = 16;
+int ledPos[4] = {18, 24, 30, 36};
+LedGroup ledGroups[4], ledPreview;
+SlotLight slotLight;
+int litSlot = -1;
 int      ledStart = 0;           // Startpunkt (LED-Nummer, an der Effekte beginnen)
 bool     ledFade = true;         // sanfte Übergänge
 int      ledN = LED_COUNT;     // tatsächliche Zahl der Halo-LEDs (in der App einstellbar)
@@ -204,7 +211,20 @@ void loadPrefs() {
   logoBri = prefs.getInt("gb", 50);
   touchTh = prefs.getInt("tt", 6);
   ledN = constrain(prefs.getInt("ln", LED_COUNT), 1, 150);
-  ledFx = constrain(prefs.getInt("lx", 0), 0, 15);
+  ledFx = constrain(prefs.getInt("lx", 0), 0, FX_SLOTS);
+  // Dieselben Positionsschlüssel und logischen LED-Nummern wie im Claude-Kanal.
+  for (int i = 0; i < 4; ++i) {
+    String key = "q" + String(i + 1);
+    ledPos[i] = constrain(prefs.getInt(key.c_str(), 18 + 6 * i), 0, 149);
+  }
+  if (prefs.getBytesLength("ledmap") != sizeof(ledGroups) ||
+      prefs.getBytes("ledmap", ledGroups, sizeof(ledGroups)) != sizeof(ledGroups)) {
+    for (int i = 0; i < 4; ++i) {
+      ledGroups[i] = {};
+      ledGroups[i].add(min(ledPos[i], ledN - 1));
+    }
+    if (ledPos[0] == 18 && ledN > 18) ledGroups[0].add(17);
+  }
   ledColor2 = prefs.getUInt("l2", 0x4FA3D9); ledDir = prefs.getBool("ld", false); ledStart = prefs.getInt("lp", 0); ledFade = prefs.getBool("lf", true); ledSpd = constrain(prefs.getInt("ls", 50), 1, 100);
   devName = prefs.getString("dn", "Valora");
   room = prefs.getString("rm", "Wohnzimmer");
@@ -247,7 +267,9 @@ void savePrefs() {
     prefs.putFloat(("u" + k).c_str(), ch[i].usedMl);
     prefs.putFloat(("m" + k).c_str(), ch[i].mix);
     prefs.putString(("sid" + k).c_str(), ch[i].scent);
+    prefs.putInt(("q" + String(i + 1)).c_str(), ledPos[i]);
   }
+  prefs.putBytes("ledmap", ledGroups, sizeof(ledGroups));
   prefs.putBool("pw", power); prefs.putInt("in", boostSaved >= 0 ? boostSaved : intensity);
   prefs.putInt("cy", cycleSec); prefs.putInt("md", maxDutyPct); prefs.putBool("qt", quiet);
   prefs.putInt("fs", fanSpeed); prefs.putBool("lo", ledOn); prefs.putInt("lb", ledBri);
@@ -409,8 +431,9 @@ uint32_t mixColor() {
 // Jede Animation rechnet ein Bild in frame[] (Reihenfolge ab Startpunkt, in Laufrichtung),
 // ledUpdate() blendet sanft dorthin über und zeigt es an (ca. 50 Bilder/s).
 const char *FX_NAMES[] = {"Statisch", "Atmen", "Farbwechsel", "Regenbogen", "Umlauf", "Funkeln", "Duftfluss", "Kerze",
-                          "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben"};
-const int FX_COUNT = 16;
+                          "Meereswellen", "Polarlicht", "Abendrot", "Feuer", "Scanner", "Lauflicht", "Konfetti", "Zwei Farben", "Duftplätze"};
+const int FX_COUNT = sizeof(FX_NAMES) / sizeof(*FX_NAMES);
+static_assert(FX_COUNT == FX_SLOTS + 1, "Effektliste prüfen");
 static float fxBuf[150];
 static uint32_t fxCol[150], frame[150], shown[150];
 String fxList() { String o = "["; for (int i = 0; i < FX_COUNT; i++) { if (i) o += ","; o += "\"" + String(FX_NAMES[i]) + "\""; } return o + "]"; }
@@ -480,6 +503,11 @@ void fxRender(uint32_t c, uint32_t c2, uint32_t now, int n) {
         fxBuf[i] *= 0.93f; if (random(1000) < 6 + ledSpd / 6) { fxBuf[i] = 1.0f; fxCol[i] = hsvCol(random(1000) / 1000.0f, 1.0f, 1.0f); }
         frame[i] = scaleCol(fxCol[i], fxBuf[i]); } break;
     case 15: for (int i = 0; i < n; i++) frame[i] = lerpCol(c, c2, 0.5f + 0.5f * sinf((float)i / n * TAU + t * 1.2f)); break;
+    case FX_SLOTS: {
+      const LedGroup *group = litSlot < 0 ? nullptr : curCh < 0 ? &ledPreview : &ledGroups[litSlot];
+      uint32_t col = litSlot < 0 ? 0 : ch[litSlot].color;
+      SlotLight::render(frame, n, group, col ? col : c);
+    } break;
     default: for (int i = 0; i < n; i++) frame[i] = c; break;
   }
 }
@@ -487,7 +515,10 @@ int physIdx(int i, int n) { int k = ledDir ? (n - 1 - i) : i; return (k + ledSta
 void ledUpdate() {
   static uint32_t lastFrame = 0, lastShowMs = 0; static bool settled = false; static uint8_t lastB = 255;
   uint32_t now = millis();
-  bool flash = now < ledFlashUntil;
+  const bool slots = ledFx == FX_SLOTS;
+  const int prevSlot = litSlot;
+  litSlot = slotLight.select(curCh, slots && ledOn && power, now);
+  bool flash = !slots && now < ledFlashUntil;
   bool on = (ledOn && power) || flash;                   // Valora aus = Licht aus
   uint32_t c = 0; int bri = 0;
   if (on) { c = ledAuto ? mixColor() : ledColor; bri = flash ? max(ledBri + 35, 60) : ledBri; }
@@ -495,14 +526,16 @@ void ledUpdate() {
   uint8_t b8 = (uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI);
   bool anim = on && ledFx && !flash;
   if (!anim && settled && !ledDirty && b8 == lastB && now - lastShowMs < 1000) return;   // ruhig: nur jede Sekunde auffrischen
-  if (now - lastFrame < 20) return;
+  if (slots && !ledDirty && litSlot == prevSlot && b8 == lastB && now - lastShowMs < 1000) return;
+  if (!slots && now - lastFrame < 20) return;
   lastFrame = now;
   int n = min(ledN, 150);
+  if (slots) strip.setBrightness(b8);
   if (anim) fxRender(c, ledColor2, now, n); else for (int i = 0; i < n; i++) frame[i] = c;
   bool conv = true;
   for (int i = 0; i < n; i++) {
     uint32_t tgt = frame[i];
-    if (ledFade && !anim) { uint32_t nv = lerpCol(shown[i], tgt, 0.18f); if (nv == shown[i]) nv = tgt; shown[i] = nv; }
+    if (!slots && ledFade && !anim) { uint32_t nv = lerpCol(shown[i], tgt, 0.18f); if (nv == shown[i]) nv = tgt; shown[i] = nv; }
     else shown[i] = tgt;
     if (shown[i] != tgt) conv = false;
     strip.setPixelColor(physIdx(i, n), shown[i]);
@@ -511,18 +544,49 @@ void ledUpdate() {
   strip.show();
   lastShowMs = now; lastB = b8; settled = conv && !anim; ledDirty = flash;
 }
-void logoUpdate() {
-  static int lastKey = -1;
-  int bri = (logoOn && power) ? logoBri : 0;               // Valora aus = Schriftzug aus
-  int key = bri;
-  static uint32_t lastLogoMs = 0;
-  if (key == lastKey && millis() - lastLogoMs < 1000) return;
-  lastLogoMs = millis();
+// Die Anzeige läuft auch während setupWifi() und blockierender MQTT-/HTTP-Aufrufe.
+// Nur diese Aufgabe schreibt das Logo. Die NeoPixel-Bibliothek serialisiert RMT.
+std::atomic<int> logoInput{LogoSignal::LOST};
+std::atomic<uint32_t> logoRGB{0};
+bool logoTaskStarted = false, tryingNetwork = false;
+uint32_t tryingSince = 0;
+
+void paintLogo() {
+  static LogoSignal signal;
+  static uint32_t lastShow = 0;
+  static int lastBri = -1;
+  const uint32_t now = millis();
+  const int input = logoInput.load();
+  const uint32_t rgb = signal.color(now, input, LOGO_COLOR);
+  const int bri = rgb == LOGO_COLOR ? input : 40;
+  if (rgb == logoRGB.load() && bri == lastBri && now - lastShow < 1000) return;
   logo.setBrightness((uint8_t)map(constrain(bri, 0, 100), 0, 100, 0, LED_MAX_BRI));
-  logo.fill(logo.Color((LOGO_COLOR >> 16) & 255, (LOGO_COLOR >> 8) & 255, LOGO_COLOR & 255));
+  logo.fill(rgb);
   logo.show();
-  lastKey = key;
+  lastBri = bri;
+  lastShow = now;
+  logoRGB.store(rgb);
 }
+
+void logoTask(void *) {
+  for (;;) {
+    paintLogo();
+    vTaskDelay(pdMS_TO_TICKS(40));
+  }
+}
+
+void logoUpdate() {
+  const auto status = WiFi.status();
+  const bool connected = !apMode && status == WL_CONNECTED;
+  if (connected || apMode || millis() - tryingSince >= 12000UL) tryingNetwork = false;
+  const bool searching = apMode ? WiFi.scanComplete() == WIFI_SCAN_RUNNING :
+                         (tryingNetwork || status == WL_IDLE_STATUS);
+  logoInput.store(connected ? (logoOn && power ? logoBri : 0) :
+                  searching ? LogoSignal::SEARCH : LogoSignal::LOST);
+  if (!logoTaskStarted) paintLogo();
+}
+
+
 void ledFlash(uint16_t ms) { ledFlashUntil = millis() + ms; ledDirty = true; }
 
 // ---------------------------------------------------------------- Touch
@@ -628,7 +692,30 @@ bool applySetting(const String &k, const String &v) {
   if (k == "boost") { int m = v.toInt(); if (m > 0) { if (boostSaved < 0) boostSaved = intensity; intensity = 100; boostUntil = millis() + (uint32_t)m * 60000UL; setPower(true); } else if (boostSaved >= 0) { intensity = boostSaved; boostSaved = -1; boostUntil = 0; } markDirty(); return true; }
   if (k == "name") { devName = clean(v); markDirty(); mqttDiscoveryDirty = true; return true; }
   if (k == "room") { room = clean(v); markDirty(); return true; }
-  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, 15); markDirty(); return true; }
+  if (k.startsWith("ledgroup") && k.length() == 9 && k[8] >= '1' && k[8] <= '4') {
+    int s = k[8] - '1';
+    if (!ledGroups[s].parse(v.c_str(), ledN)) return false;
+    // Eine Einzelposition für ältere Varianten beibehalten.
+    if (!ledGroups[s].has(ledPos[s])) ledPos[s] = v.toInt();
+    markDirty(); return true;
+  }
+  if (k.startsWith("ledpos") && k.length() == 7 && k[6] >= '1' && k[6] <= '4') {
+    int s = k[6] - '1';
+    ledPos[s] = constrain(v.toInt(), 0, ledN - 1);
+    ledGroups[s] = {};
+    ledGroups[s].add(ledPos[s]);
+    markDirty(); return true;
+  }
+  if (k == "ledcheck" && v.length() && v[0] >= '0' && v[0] <= '3') {
+    if (power && ledOn && ledFx == FX_SLOTS && curCh < 0) {
+      int s = v[0] - '0';
+      if (v.length() == 1) ledPreview = ledGroups[s];
+      else if (v[1] != ':' || !ledPreview.parse(v.c_str() + 2, ledN)) return false;
+      slotLight.preview(s, millis()); ledDirty = true;
+    }
+    return true;
+  }
+  if (k == "ledfx") { ledFx = constrain(v.toInt(), 0, FX_SLOTS); markDirty(); return true; }
   if (k == "ledfxname") { for (int i = 0; i < FX_COUNT; i++) if (v == FX_NAMES[i]) { ledFx = i; ledOn = true; markDirty(); return true; } return false; }
   if (k == "ledc2") { ledColor2 = parseHex(v); markDirty(); return true; }
   if (k == "leddir") { ledDir = v == "1"; markDirty(); return true; }
@@ -733,8 +820,19 @@ String stateJson() {
   j += ",\"mix\":["; for (int i = 0; i < 4; i++) { if (i) j += ","; j += String(ch[i].mix, 1); } j += "]";
   j += ",\"scene\":" + String(activeScene) + ",\"cycle\":" + String(cycleSec) + ",\"maxduty\":" + String(maxDutyPct);
   j += ",\"quiet\":" + String(quiet ? "true" : "false") + ",\"fan\":" + String(fanSpeed);
-  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + ",\"c2\":\"" + hex6(ledColor2) + "\",\"dir\":" + String(ledDir ? 1 : 0) + ",\"start\":" + String(ledStart) + ",\"fade\":" + String(ledFade ? "true" : "false") + "}";
-  j += ",\"logo\":{\"on\":" + String(logoOn ? "true" : "false") + ",\"bri\":" + String(logoBri) + "}";
+  j += ",\"led\":{\"on\":" + String(ledOn ? "true" : "false") + ",\"bri\":" + String(ledBri) + ",\"color\":\"" + hex6(ledColor) + "\",\"auto\":" + String(ledAuto ? "true" : "false") + ",\"fx\":" + String(ledFx) + ",\"spd\":" + String(ledSpd) + ",\"c2\":\"" + hex6(ledColor2) + "\",\"dir\":" + String(ledDir ? 1 : 0) + ",\"start\":" + String(ledStart) + ",\"fade\":" + String(ledFade ? "true" : "false");
+  j += ",\"pos\":[" + String(ledPos[0]) + "," + String(ledPos[1]) + "," + String(ledPos[2]) + "," + String(ledPos[3]) + "],\"groups\":[";
+  for (int s = 0; s < 4; ++s) {
+    j += s ? ",[" : "[";
+    bool first = true;
+    for (int p = 0; p < ledN; ++p) if (ledGroups[s].has(p)) {
+      if (!first) j += ',';
+      j += String(p); first = false;
+    }
+    j += ']';
+  }
+  j += "]}";
+  j += ",\"logo\":{\"on\":" + String(logoOn ? "true" : "false") + ",\"bri\":" + String(logoBri) + ",\"rgb\":\"" + hex6(logoRGB.load()) + "\"}";
   j += ",\"timer\":" + String(timerOffAt ? (int)((timerOffAt - now) / 1000) : 0);
   j += ",\"boost\":" + String(boostUntil && boostSaved >= 0 ? (int)((boostUntil - now) / 1000) : 0);
   struct tm t; char tb[8] = "--:--"; if (getLocalTime(&t, 0)) strftime(tb, sizeof(tb), "%H:%M", &t);
@@ -1028,6 +1126,7 @@ void wifiWatch() {
   wifiUsed = wifiUsed == 1 ? 2 : 1;
   const String &sid = wifiUsed == 1 ? wifiSsid : wifiSsid2, &pw = wifiUsed == 1 ? wifiPass : wifiPass2;
   Serial.printf("WLAN weg, versuche %d: %s\n", wifiUsed, sid.c_str());
+  tryingNetwork = true; tryingSince = now;
   WiFi.disconnect(); WiFi.begin(sid.c_str(), pw.c_str());
   wifiLostAt = now;
 }
@@ -1050,9 +1149,10 @@ void setupWifi() {
       const String &sid = n == 1 ? wifiSsid : wifiSsid2, &pw = n == 1 ? wifiPass : wifiPass2;
       if (sid.length() == 0) continue;
       Serial.printf("\nWLAN %d: %s", n, sid.c_str());
+      logoInput.store(LogoSignal::SEARCH);
       WiFi.begin(sid.c_str(), pw.c_str());
       uint32_t t0 = millis();
-      while (WiFi.status() != WL_CONNECTED && millis() - t0 < (wifiSsid2.length() ? 12000UL : 20000UL)) { delay(250); Serial.print('.'); }
+      while (WiFi.status() != WL_CONNECTED && millis() - t0 < (wifiSsid2.length() ? 12000UL : 20000UL)) { if (!logoTaskStarted) paintLogo(); delay(250); Serial.print('.'); }
       if (WiFi.status() == WL_CONNECTED) wifiUsed = n; else WiFi.disconnect();
     }
   }
@@ -1153,7 +1253,10 @@ void setup() {
   nfcInit();
 #endif
   bool wasOn = power; power = false; if (wasOn) setPower(true);   // Zustand nach Stromausfall wiederherstellen
+  logoInput.store(wifiSsid.length() ? LogoSignal::SEARCH : LogoSignal::LOST);
+  logoTaskStarted = xTaskCreate(logoTask, "valora-logo", 4096, nullptr, 1, nullptr) == pdPASS;
   setupWifi();
+  logoUpdate();
   if (!apMode && MDNS.begin(hostName.c_str())) MDNS.addService("http", "tcp", 80);
   setupHttp();
   mqtt.setServer(mqttHost.c_str(), mqttPort); mqtt.setCallback(onMqtt); mqtt.setBufferSize(8192);
